@@ -1,70 +1,68 @@
-import { useState, useEffect } from 'react';
-// import { saveUserTheme, getUserTheme } from '../services/db'; // Your Firebase logic
+// src/hooks/useThemeManager.js
+import { useCallback, useState } from 'react';
+import { applyThemeToDOM, DEFAULT_THEME } from '@services/userdb';
+import { useUserProfile } from '@/hooks/useUserProfile';
 
-export function useThemeManager() {
-    // 1. Initialize state with fallback defaults (Dark Mode)
-    const [theme, setTheme] = useState({
-        primary: '#ff3b3b',
-        bg: '#0a0a0a',
-        text: '#ffffff'
-    });
+export const THEME_PRESETS = {
+    dark: DEFAULT_THEME,
+    light: { primary: '#2196f3', bg: '#f5f5f7', text: '#1d1d1f' },
+    hacker: { primary: '#00ff00', bg: '#000000', text: '#00ff00' },
+};
 
-    // 2. Load the user's saved theme from Firebase on initial load
-    useEffect(() => {
-        const loadTheme = async () => {
-            // Mocking a DB call: const savedTheme = await getUserTheme(userId);
-            const savedTheme = null; // Replace with actual DB call
-            
-            if (savedTheme) {
-                setTheme(savedTheme);
-                applyToDOM(savedTheme);
-            } else {
-                // If no saved theme, make sure DOM uses our defaults
-                applyToDOM(theme);
-            }
-        };
-        loadTheme();
-    }, []);
+export function useThemeManager(uid) {
+    const { profile, updateTheme } = useUserProfile(uid);
+    const savedTheme = profile.theme;
+    const savedKey = `${savedTheme.primary}|${savedTheme.bg}|${savedTheme.text}`;
 
-    // 3. The function that actually changes the CSS variables in the browser
-    const applyToDOM = (newTheme) => {
-        const root = document.documentElement;
-        root.style.setProperty('--color-primary', newTheme.primary);
-        root.style.setProperty('--color-bg', newTheme.bg);
-        root.style.setProperty('--color-text', newTheme.text);
-    };
+    const [draftState, setDraftState] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
 
-    // 4. Function for the UI to preview a color instantly without saving
-    const previewColor = (key, value) => {
-        const updatedTheme = { ...theme, [key]: value };
-        setTheme(updatedTheme);
-        applyToDOM(updatedTheme); // Instantly updates the UI
-    };
+    const theme =
+        draftState && draftState.forSavedKey === savedKey
+            ? draftState.theme
+            : savedTheme;
 
-    // 5. Function to permanently save the theme to Firebase
-    const saveTheme = async () => {
+    const previewColor = useCallback(
+        (key, value) => {
+            setDraftState((prev) => {
+                const current =
+                    prev && prev.forSavedKey === savedKey ? prev.theme : savedTheme;
+                const next = { ...current, [key]: value };
+                applyThemeToDOM(next);
+                return { forSavedKey: savedKey, theme: next };
+            });
+        },
+        [savedKey, savedTheme]
+    );
+
+    const applyPreset = useCallback(
+        (presetName) => {
+            const preset = THEME_PRESETS[presetName];
+            if (!preset) return;
+            applyThemeToDOM(preset);
+            setDraftState({ forSavedKey: savedKey, theme: preset });
+        },
+        [savedKey]
+    );
+
+    const saveTheme = useCallback(async () => {
+        setIsSaving(true);
         try {
-            // await saveUserTheme(userId, theme);
-            console.log("Theme saved to DB:", theme);
-            // Show a success toast here!
-        } catch (error) {
-            console.error("Failed to save theme", error);
+            const result = await updateTheme(theme);
+            if (result.ok) {
+                setDraftState(null);
+            }
+            return result;
+        } finally {
+            setIsSaving(false);
         }
-    };
+    }, [theme, updateTheme]);
 
-    // 6. Provide quick-switch preset themes
-    const applyPreset = (presetName) => {
-        const presets = {
-            dark: { primary: '#ff3b3b', bg: '#0a0a0a', text: '#ffffff' },
-            light: { primary: '#2196f3', bg: '#f5f5f7', text: '#1d1d1f' },
-            hacker: { primary: '#00ff00', bg: '#000000', text: '#00ff00' }
-        };
-        
-        if (presets[presetName]) {
-            setTheme(presets[presetName]);
-            applyToDOM(presets[presetName]);
-        }
+    return {
+        theme,
+        previewColor,
+        saveTheme,
+        applyPreset,
+        isSaving,
     };
-
-    return { theme, previewColor, saveTheme, applyPreset };
 }

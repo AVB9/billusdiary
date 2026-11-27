@@ -8,11 +8,23 @@ import './components/components.css';
 import './designsys.css'; 
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
+import { ToastProvider } from '@ui/Toast';
 
 const billuTheme = createTheme({
     palette: { mode: 'dark', primary: { main: '#ff3b3b' }, background: { default: '#0a0a0a', paper: '#1a1a1a' }, text: { primary: '#ffffff', secondary: '#888888' } },
     shape: { borderRadius: 20 },
     typography: { fontFamily: "'Nova Flat', sans-serif" },
+    components: {
+        MuiCssBaseline: {
+            styleOverrides: {
+                body: {
+                    backgroundColor: 'var(--color-bg)',
+                    color: 'var(--color-text)',
+                    fontFamily: 'var(--font-main)',
+                },
+            },
+        },
+    },
 });
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -21,7 +33,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <CssBaseline />
         {/* 2. Wrap App with BrowserRouter */}
         <BrowserRouter>
-            <App />
+            <ToastProvider>
+                <App />
+            </ToastProvider>
         </BrowserRouter>
     </ThemeProvider>
   </React.StrictMode>

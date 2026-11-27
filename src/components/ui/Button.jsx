@@ -1,5 +1,4 @@
 // src/components/ui/Button.jsx
-import React from 'react';
 import Stack from '@mui/material/Stack';
 import MuiButton from '@mui/material/Button';
 
@@ -39,8 +38,9 @@ export const PrimaryButton = ({ children, sx, fullWidth, onClick, disabled, ...p
             },
             
             '&.Mui-disabled': {
-                background: 'rgba(255,255,255,0.1)',
-                color: 'rgba(255,255,255,0.3)',
+                background: 'var(--color-glass-bg)',
+                color: 'var(--color-text-muted)',
+                opacity: 0.6,
             },
             ...sx 
         }}
@@ -59,21 +59,22 @@ export const SecondaryButton = ({ children, sx, fullWidth, onClick, disabled, ..
         {...props}
         sx={{
             ...baseSx,
-            color: 'var(--color-text-muted, rgba(255,255,255,0.7))', 
-            backgroundColor: 'rgba(255,255,255,0.06)', 
+            color: 'var(--color-text-muted)', 
+            backgroundColor: 'var(--color-glass-bg)', 
             
             // THE FIX: Only brighten background and text if using a physical mouse
             '@media (hover: hover) and (pointer: fine)': {
                 '&:hover': { 
-                    backgroundColor: 'rgba(255,255,255,0.12)', 
-                    color: 'var(--color-text, #FFFFFF)', 
+                    backgroundColor: 'var(--color-glass-white)', 
+                    color: 'var(--color-text)', 
                     transform: 'translateY(-1px)'
                 }
             },
             
             '&.Mui-disabled': {
-                color: 'rgba(255,255,255,0.3)',
-                backgroundColor: 'rgba(255,255,255,0.02)',
+                color: 'var(--color-text-muted)',
+                backgroundColor: 'var(--color-glass-bg)',
+                opacity: 0.45,
             },
             ...sx
         }}
@@ -84,7 +85,7 @@ export const SecondaryButton = ({ children, sx, fullWidth, onClick, disabled, ..
 
 // The 30/70 Layout specifically for forms and dialogs
 export const ActionPair = ({ onCancel, onConfirm, cancelText = "Cancel", confirmText = "Done" }) => (
-    <Stack direction="row" spacing={1.5} width="100%" height="100%" alignItems="center">
+    <Stack direction="row" spacing={1.5} sx={{ width: '100%', height: '100%', alignItems: 'center' }}>
         <MuiButton 
             variant="text" 
             onClick={onCancel}
@@ -93,16 +94,16 @@ export const ActionPair = ({ onCancel, onConfirm, cancelText = "Cancel", confirm
                 borderRadius: 'var(--rad-sm, 8px)', 
                 whiteSpace: 'nowrap', 
                 fontWeight: 900,
-                color: 'rgba(255,255,255,0.6)',
-                backgroundColor: 'rgba(255,255,255,0.06)', 
-                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                color: 'var(--color-text-muted)',
+                backgroundColor: 'var(--color-glass-bg)', 
+                transition: 'var(--trans-smooth)',
                 '&:active': { transform: 'scale(0.96)' },
                 
                 // THE FIX: Only brighten if using a physical mouse
                 '@media (hover: hover) and (pointer: fine)': {
                     '&:hover': { 
-                        backgroundColor: 'rgba(255,255,255,0.12)', 
-                        color: '#FFFFFF' 
+                        backgroundColor: 'var(--color-glass-white)', 
+                        color: 'var(--color-text)' 
                     }
                 }
             }}

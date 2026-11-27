@@ -26,12 +26,12 @@
     border-radius: var(--rad-pill, 50px); 
     
     /* Shielded Glass Properties */
-    background: rgba(255, 255, 255, 0.05); 
+    background: var(--color-glass-bg); 
     -webkit-backdrop-filter: var(--shielded-blur-nav) !important; 
     backdrop-filter: var(--shielded-blur-nav) !important; 
     
-    border: 1px solid rgba(255, 255, 255, 0.08); 
-    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--color-glass-border); 
+    border-top: 1px solid var(--color-glass-white);
     box-shadow: var(--shadow-lg, 0 10px 30px rgba(0,0,0,0.5)); 
     
     transform: translateX(-50%) translateZ(0); 
@@ -64,7 +64,7 @@
 }
 
 .bottom-pill-btn.active { 
-    background: rgba(255, 255, 255, 0.08); 
+    background: var(--color-glass-bg); 
 }
 
 .bottom-pill-btn.active svg { 
@@ -124,12 +124,12 @@
     overflow: hidden;
     
     /* Shielded Glass Properties */
-    background: rgba(255, 255, 255, 0.05); 
+    background: var(--color-glass-bg); 
     -webkit-backdrop-filter: var(--shielded-blur-panel) !important;
     backdrop-filter: var(--shielded-blur-panel) !important;
     
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-top: 1px solid rgba(255, 255, 255, 0.15); 
+    border: 1px solid var(--color-glass-border);
+    border-top: 1px solid var(--color-glass-white); 
     
     /* THE FIX: Isolate the layer so the blur does not bleed outwards */
     transform: translateZ(0);

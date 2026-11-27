@@ -1,5 +1,4 @@
 // src/components/ui/GlassInput.jsx
-import React from 'react';
 
 export default function GlassInput({ style, ...props }) {
     return (
@@ -7,9 +6,9 @@ export default function GlassInput({ style, ...props }) {
             {...props}
             style={{ 
                 padding: '12px', 
-                borderRadius: '12px', 
+                borderRadius: 'var(--rad-md)', 
                 border: '1px solid var(--color-glass-border)', 
-                background: 'rgba(0,0,0,0.5)', 
+                background: 'var(--color-glass-bg)', 
                 color: 'var(--color-text)', 
                 fontSize: '1rem', 
                 outline: 'none',

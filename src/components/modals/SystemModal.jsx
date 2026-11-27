@@ -1,5 +1,4 @@
 // src/components/modals/SystemModal.jsx
-import React from 'react';
 import Dialog from '@mui/material/Dialog';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -35,10 +34,12 @@ export default function SystemModal({
                     sx: {
                         width: '90vw',
                         maxWidth: '400px',
-                        background: 'rgba(15, 15, 15, 0.85)', // Stealth black
-                        border: '1px solid rgba(255, 255, 255, 0.1)', 
-                        borderRadius: '16px', // Billu's Diary sharp edges
-                        boxShadow: '0 24px 48px rgba(0,0,0,0.5)',
+                        background: 'color-mix(in srgb, var(--color-surface) 92%, transparent)',
+                        backdropFilter: 'var(--blur-heavy)',
+                        WebkitBackdropFilter: 'var(--blur-heavy)',
+                        border: '1px solid var(--color-glass-border)', 
+                        borderRadius: 'var(--rad-lg)',
+                        boxShadow: 'var(--shadow-lg)',
                         backgroundImage: 'none', // Kills MUI's default elevation gradient
                         m: 2 // Margin so it doesn't touch screen edges on tiny phones
                     }
@@ -50,19 +51,19 @@ export default function SystemModal({
                 {/* 1. TITLE & SUBTITLE */}
                 <Box sx={{ textAlign: 'center', mb: 2 }}>
                     {title && (
-                        <Typography variant="h6" sx={{ fontWeight: 700, color: 'white', letterSpacing: '-0.5px' }}>
+                        <Typography variant="h6" sx={{ fontWeight: 700, color: 'var(--color-text)', letterSpacing: '-0.5px' }}>
                             {title}
                         </Typography>
                     )}
                     {subtitle && (
-                        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.5)', mt: 0.5 }}>
+                        <Typography variant="body2" sx={{ color: 'var(--color-text-muted)', mt: 0.5 }}>
                             {subtitle}
                         </Typography>
                     )}
                 </Box>
 
                 {/* --- HORIZONTAL SEPARATOR --- */}
-                <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)', mb: 3 }} />
+                <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 3 }} />
 
                 {/* 2. MODAL CONTENT */}
                 <Box sx={{ width: '100%', mb: 3 }}>
@@ -70,10 +71,10 @@ export default function SystemModal({
                 </Box>
 
                 {/* --- HORIZONTAL SEPARATOR --- */}
-                <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)', mb: 2 }} />
+                <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 2 }} />
 
                 {/* 3. ACTION PAIR */}
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box>
                         {customLeftAction}
                     </Box>

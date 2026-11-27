@@ -7,6 +7,7 @@ import DevPanel from '@layout/DevPanel';
 import Wordle from '@widgets/wordle/Wordle'; 
 
 import { subscribeToAuthChanges } from './services/auth'; 
+import UserDataProvider from '@/hooks/UserDataProvider';
 
 // THE NEW REGISTRY IMPORT
 import { TAB_REGISTRY } from '@tabs/TabRegistry';
@@ -88,13 +89,13 @@ export default function App() {
     }
 
     return (
-        <>
+        <UserDataProvider uid={user.uid}>
             <DevPanel user={user} />
             
             <Routes>
                 <Route path="/" element={<MainOS activeIndex={activeIndex} handleTabChange={handleTabChange} user={user} activeTabs={activeTabs} />} />
                 <Route path="/wordle" element={<Wordle user={user} />} />
             </Routes>
-        </>
+        </UserDataProvider>
     );
 }

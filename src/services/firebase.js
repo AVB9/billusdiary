@@ -35,8 +35,9 @@ export const db = initializeFirestore(app, {
 // =================================================================
 const currentHost = window.location.hostname;
 const isLocal = currentHost === "localhost" || currentHost === "127.0.0.1" || currentHost.startsWith("192.168.") || currentHost.startsWith("10.");
+const useEmulator = import.meta.env.VITE_USE_EMULATOR !== 'false';
 
-if (isLocal) {
+if (isLocal && useEmulator) {
     connectAuthEmulator(auth, `http://${currentHost}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(db, currentHost, 8080);
     console.log(`Connected to Local Firebase Emulator via ${currentHost}`);
