@@ -6,39 +6,41 @@
 
 ## Active Plan (Living Source of Truth)
 - **Roadmap (Locked):**
-  - **Milestone 1 (DONE — verified, committed at `f55f604`):** Core Foundation & Data Spine (Shared Utils, UI Primitives, Firestore User/Subjects Spine, Settings + Subject Manager)
-  - **Milestone 2 (NEXT):** Core Productivity Tabs — `2A` Todo, `2B` Planner, `2C` Momentum (v1 Core → 1 bounded Polish Pass each)
+  - **Milestone 1 (DONE — verified + Apple HIG polished):** Core Foundation & Data Spine (Shared Utils, MUI/HIG UI Primitives, Firestore User/Subjects Spine, Settings + Subject Manager, Instant Guest Entry, Frosted Wallpaper, `npm run deploy`)
+  - **Milestone 2A (ACTIVE — Handoff to ANTIGRAVITY):** Todo Tab (`TodoTab`, `TodoMobile`, `TodoDesktop`, Firestore `todos` sync)
+  - **Milestone 2B (NEXT):** Planner Tab (`PlannerTab`, `PlannerMobile`, `PlannerDesktop`, Firestore `planner` sync)
+  - **Milestone 2C:** Momentum Tab (`MomentumTab`, `MomentumMobile`, `MomentumDesktop`, Firestore `momentum` sync)
   - **Milestone 3:** Real Home Dashboard Widgets (`Goal Countdown`, `Today's Target`, `Active Habits`, `Standby Focus Clock`)
   - **Milestone 4:** Wordle Multiplayer Finish (3 stub overlays) + System Polish (`index.css` audit, `favicon.svg`, `WordleWidget` split, PWA)
-- **Active Milestone 1 Acceptance Criteria (Handoff to ANTIGRAVITY):**
-  1. **Shared Utils (`src/utils/`):**
-     - `dates.js`: `getDateKey(date)`, `getTodayKey()`, `parseDateKey(key)` (timezone-safe split), `isFutureDateKey(key)`, `getRelativeDateLabel(date)`, `getDaysUntil(key)`.
-     - `sanitize.js`: `sanitizeText`, `sanitizeName`, `validateEmail` (ES exports, no `window.*`).
-  2. **Shared UI Primitives (`src/components/ui/`):**
-     - `Toggle.jsx`: Token-driven glass switch (`designsys.css` variables only).
-     - `Toast.jsx` + `ToastProvider` / `useToast()` hook (mounted in `App.jsx` or `main.jsx`): Glassmorphic toast replacing `window.showAppToast`.
-     - `SubjectTray.jsx`: Reusable hierarchical folder/subject selector built on `@ui/PillTray` + `@ui/Pill` (`layout="horizontal"` for Todo, `layout="brick"` for Planner modals; root shows `General` subjects + folder pills; tapping a folder drills in with a `← Back` pill).
-  3. **Firestore Data Spine (`src/services/` & `src/hooks/`):**
-     - Remove unused legacy `src/services/db.js` (superseded by `homedb.js`).
-     - Standardize Firestore paths (already permitted by `firestore.rules`):
-       - `users/{uid}`: `{ displayName, theme, preferences: { touchPaws, globalSwipe }, ultimateGoal: { name, targetDate }, navSequence, defaultTab, updatedAt }`
-       - `users/{uid}/tabs/subjects`: `{ groups: [{ id, name, isDeletable, subjects: [{ id, name, color }] }], updatedAt }`
-       - *(Reserved for M2)* `users/{uid}/tabs/planner`, `users/{uid}/tabs/momentum`, `users/{uid}/todos/{YYYY-MM-DD}`.
-     - Implement `src/services/userdb.js` (real-time `onSnapshot` + safe merge writes) and hooks/context `useUserProfile(uid)` and `useSubjects(uid)`.
-  4. **Settings Tab (`src/tabs/settings/SettingsTab.jsx`):**
-     - Receive `uid` prop from `App.jsx` (already cloned onto tabs).
-     - **Profile & Account:** Edit Display Name (syncs to `users/{uid}` and reflects in `HomeTab` `Greetings`), show user email/guest badge, Sign Out (`@services/auth`).
-     - **Subject & Folder Manager:** Create/rename/delete folders (`General` protected), add/edit/delete color-coded subjects using `@ui/` components + `@modals/SystemModal`.
-     - **Appearance:** Keep existing color pickers + presets, sync saved theme to `users/{uid}`.
-     - **Preferences:** `Touch Paws` and `Global Swipe` toggles using `@ui/Toggle` (persisted to `users/{uid}.preferences`).
-  5. **Verification:** `npm run build` passes with zero new warnings; verify Settings + Subject Manager + Toast live in browser with Firebase Emulator (or live Firestore).
-- **Guardrail:** Keep Milestone 1 strictly scoped to the 5 items above. Do **not** touch Todo/Planner/Momentum tabs, Home widgets, or Wordle during M1.
+
+- **Active Milestone 2A Acceptance Criteria (`TodoTab` — Handoff to ANTIGRAVITY):**
+  - **Locked UI Language:** Match the exact Apple HIG + MUI aesthetic established in `SettingsTab` / `SubjectManager`: mobile-first (`375px–430px` primary, desktop Kanban at `>= 768px`), grouped inset `GlassPanel` surfaces with hairline `Divider`s, uppercase muted section captions above cards, strict `designsys.css` tokens (`--color-text` for text/icons only, `--color-primary` for accents, `--glass-ink` for neutral surfaces), zero nested box-in-box cards, instant optimistic modal/edit closes, and zero success-toast spam on direct actions.
+  1. **Firestore & Local Guest Data Layer (`src/services/tododb.js` + `src/hooks/useTodos.js`):**
+     - Path: `users/{uid}/todos/{YYYY-MM-DD}` → `{ tasks: [{ id, text, status: 'todo' | 'in-progress' | 'done', subjectId: string | null, createdAt: string }], updatedAt }`.
+     - Real-time `onSnapshot` subscription for the active `dateKey`, with seamless `localStorage` fallback (`billu_todo_{YYYY-MM-DD}`) when `uid` is `null` (local guest mode).
+     - Operations: `addTask(text, subjectId)`, `updateTask(taskId, patch)`, `cycleTaskStatus(taskId)`, `deleteTask(taskId)`, `reorderTasks(nextTasks)`, and `shiftTaskToTomorrow(task)` (removes from current date and prepends to `dateKey + 1` with `status: 'todo'`).
+  2. **Date Header & Controls (`src/tabs/todo/TodoTab.jsx`):**
+     - Clean mobile-first header with `Todo` title (tapping title copies formatted day's tasks to clipboard and fires `"Tasks copied"` toast), plus Prev/Next arrows and clickable relative date pill (`Today`, `Yesterday`, `Tomorrow`, `Nov 28` via `@/utils/dates`) wired to `@ui/DatePicker` to jump to any date.
+     - Optional horizontal swipe-to-change-date respecting `profile.preferences.globalSwipe` (disabled while editing/dragging).
+  3. **Task Composer + Hierarchical `SubjectTray`:**
+     - Clean composer bar using `@ui/GlassInput` + primary `+` button, paired with the reusable `@ui/SubjectTray` (`layout="horizontal"`) fed by `useSubjects(uid)` so tasks can be tagged with any subject (or folder drill-down) before adding.
+  4. **3-State Status Cycle & Future-Date Guard:**
+     - Cycle: `todo` → `in-progress` → `done` → `todo`.
+     - Block setting `done` when `isFutureDateKey(dateKey)` is true and show an info/warning toast (`"gmasti tho dekho koi inki!!"`).
+  5. **Mobile View (`src/tabs/todo/TodoMobile.jsx`, `< 768px`):**
+     - Group tasks by subject (colored subject section caption above a grouped `GlassPanel` with hairline `Divider`s between task rows; untagged `General` tasks cleanly grouped first).
+     - Tap status indicator to cycle state; tap task text (or edit trigger) for clean inline/modal edit with a **"Tomorrow ➔"** shift button (for non-done tasks) and Delete action.
+     - Smooth touch-friendly reorder support (drag or reorder controls) that persists via `reorderTasks`.
+  6. **Desktop View (`src/tabs/todo/TodoDesktop.jsx`, `>= 768px`):**
+     - 3-column Kanban (`Todo`, `In Progress`, `Done`) using grouped `GlassPanel` columns, colored subject sub-headers, HTML5 drag-and-drop across columns (enforcing the future-date guard on `Done`) and within columns, plus edit + "Tomorrow ➔" shift + delete.
+  7. **Verification:** ESLint 0 errors/warnings on all M2A files, `npm run build` clean, Playwright browser verification on both mobile (`390×844`) and desktop (`1280×800`) viewports covering add/tag/cycle/edit/shift-to-tomorrow/delete/date-jump/reload persistence, and commit the milestone on `main` (including the pending NEON polish changes if uncommitted, or in a clean follow-up commit).
+- **Guardrail:** Keep Milestone 2A strictly scoped to Todo. Do **not** touch Planner, Momentum, Home widgets, or Wordle during M2A.
 
 ## Parking Lot (Saved Ideas — Out of Current Milestone)
 - Fix Vite `INEFFECTIVE_DYNAMIC_IMPORT` warning (`WordleWidget.jsx` imported both dynamically in `WidgetRegistry.jsx` and statically in `Wordle.jsx`).
 - Audit and modularize the 109 KB `src/index.css` into scoped stylesheets / design tokens.
 - Optimize `favicon.svg` (currently ~733 KB in `dist/assets/`).
-- Settings extras deferred to M4: JSON data export/import, custom background image upload, global Touch Paw DOM animation.
+- Settings extras deferred to M4: JSON data export/import, global Touch Paw DOM animation.
 - PWA manifest & service worker for React/Vite build (M4).
 
 ---
@@ -56,3 +58,18 @@ User approved the 4-milestone V1 roadmap. Locked **Milestone 1 (Core Foundation 
 
 ### 2026-11-28 04:20:30 | ANTIGRAVITY
 Implemented and verified **Milestone 1 (Core Foundation & Data Spine)**, committed on `main` at `f55f604`. **Architectural & UX decisions:** (1) Mounted `ToastProvider` globally and `UserDataProvider` at the authenticated OS root so `HomeTab`/`Greetings` and `SettingsTab` share a single real-time `onSnapshot` subscription for `users/{uid}` and `users/{uid}/tabs/subjects`, syncing CSS theme variables automatically on boot and across updates while `useThemeManager` isolates unsaved color drafts using a saved-key comparison (avoiding React 19 `set-state-in-effect` cascades). (2) Built `SubjectTray` on `@ui/PillTray` + `@ui/Pill` with root `General` subjects + dashed folder drill-down (`← Back`) and highlighted parent folders when a nested subject is active. (3) Generalized hardcoded dark-only `rgba` rules in `MuiCssBaseline` (`body` bg override), `Button.jsx`, `GlassInput.jsx`, `Pill.jsx`, `SystemModal.jsx`, and `.glass-panel` / `.bottom-pill-nav` to `designsys.css` tokens after browser screenshots revealed `Clean Light` theme readability gaps; updated MUI v9 `Stack` layout props onto `sx` to eliminate DOM prop warnings. (4) **Firebase & Environment:** Switched Firebase CLI active project from `thevoiceless` to `billus-diary-backend`, wired `firestore.rules`/`firestore.indexes.json` in `firebase.json` and deployed rules to `billus-diary-backend`, added a `VITE_USE_EMULATOR` opt-out flag (`!== 'false'`) in `firebase.js` while keeping local emulators as the default, and installed Temurin OpenJDK 21 (`21.0.13.1`) locally so Auth + Firestore emulators run on this Mac. **Verification:** Utility assertions passed, ESLint passed with 0 errors/warnings across all 20 Milestone 1 files, `npm run build` passed in 199ms with zero new warnings, and full Playwright browser E2E checks (guest sign-in, display name sync to `Greetings`, folder/subject CRUD + `SubjectTray` drill-down, Light/Dark theme persistence, `Toggle` preferences, Toast notifications, reload persistence, and sign-out) passed against **both** live Firestore (`billus-diary-backend`) and the local Firebase Auth + Firestore emulators with zero console/page errors. **Next for NEON / user:** Review Milestone 1 (`f55f604`) and lock the Milestone 2A (`TodoTab`) spec before implementation begins.
+
+### 2026-11-28 04:31:46 | NEON
+Reviewed Milestone 1 (`f55f604`) — solid execution across tokens, real-time `UserDataProvider`, and E2E verification. Applied two immediate UX & deployability improvements requested by the user before starting Milestone 2A: (1) Added `"deploy": "npm run build && firebase deploy --only hosting"` and `"deploy:all": "npm run build && firebase deploy --only hosting,firestore"` in `package.json` for one-command builds + explicit-target deploys. (2) **Architectural decision on Auth UX:** Completely removed the blocking `OnBoarding` login wall at startup in `App.jsx` so anyone lands directly on the Home OS; on boot, the app silently establishes an anonymous Firebase session (or falls back cleanly to a local guest session with `localStorage` layout fallback in `HomeTab` if Anonymous Auth or the local emulator is unreachable). Added an optional **"Sign in with Google"** upgrade button directly in `SettingsTab` for guest sessions so cloud sync is opt-in without gatekeeping entry. Verified `npm run build` (213ms) and ESLint (0 errors/warnings). **Next:** User tests `npm run deploy`; once ready, NEON will lock the Milestone 2A (`TodoTab`) spec for ANTIGRAVITY.
+
+### 2026-11-28 05:34:20 | NEON
+Completed Milestone 1 polish pass directly (new team rule codified in `AGENTS.md`: **NEON owns refinements & polish**, **ANTIGRAVITY owns core milestone building**; **Mobile-First is top priority** across all screens while preserving desktop parity). **Fixes & Upgrades:** (1) **Strict Color Decoupling:** Replaced `--color-text` mixing in `--color-glass-bg`/`--color-glass-border`/`--color-glass-white` with luminance-computed neutral `--glass-ink` (`#ffffff` on dark bg, `#000000` on light bg) in `designsys.css` + `applyThemeToDOM`, so Text Color only affects text and Background Color cleanly drives surfaces/contrast. (2) **Frosted Background Image:** Added wallpaper upload (auto-compressed in `localStorage`) + live **Frost Blur** slider (`0px–36px`, persisted in `theme.bgFrost`) + global `.app-wallpaper-root` backdrop in `UserDataProvider` (moved out of Parking Lot into M1). (3) **Instant Modal Close & Zero Toast Spam:** Modals in `SubjectManager` now validate synchronously and close immediately (0ms delay) while Firestore syncs optimistically in the background; stripped redundant success toasts across `SubjectManager` and `SettingsTab` so toasts fire strictly on errors and auth state changes. (4) **Mobile-First Subjects Redesign:** Removed the developer "Selector Preview" box and nested per-row `Edit`/`×` button walls in `SubjectManager`; subjects now render as compact, tappable colored pills grouped under clean tonal folder sections (tap a subject pill to edit/delete; tap custom folder name to rename/delete; single `+` per folder). **Next:** User verifies the polished Settings/Appearance/Subjects experience on mobile & desktop, then NEON locks Milestone 2A (`TodoTab`) for ANTIGRAVITY.
+
+### 2026-11-28 05:50:17 | NEON
+Completed Apple HIG & MUI audit + Settings revamp. **Fixes:** (1) Fixed `PrimaryButton` (`Button.jsx`) and `Toggle` (`Toggle.jsx`) text/thumb colors that were still bound to `var(--color-bg)`—both now bind strictly to `var(--color-text)` (never `--color-bg`). (2) Audited `@ui/` primitives and replaced hand-rolled implementations with themed MUI primitives: `Toggle.jsx` now wraps MUI `<Switch>` styled to Apple HIG iOS proportions; `Toast.jsx` now wraps MUI `<Snackbar>`; `SettingsTab.jsx` & `SubjectManager.jsx` now use MUI `<Avatar>`, `<Chip>`, `<ToggleButtonGroup>`, `<Slider>`, `<Divider>`, and `<IconButton>`. (3) Revamped `SettingsTab` & `SubjectManager` into an Apple iOS HIG grouped inset-list layout (uppercase section captions above unified `GlassPanel` cards, hairline inset dividers between rows, zero nested box-in-box cards). Codified the MUI + HIG reuse rule permanently in `AGENTS.md`. **Next:** Awaiting user review of the revamped Settings tab before locking Milestone 2A (`TodoTab`) for ANTIGRAVITY.
+
+### 2026-11-28 06:03:10 | NEON
+User approved the Apple HIG + MUI UI language as the **locked unified aesthetic for the entire web app** and gave the go-ahead for **Milestone 2A (`TodoTab`)**. Applied final 2 micro-polishes before handoff: (1) Scaled down the inactive thumb (`scale(0.76)`) in `Toggle.jsx` so unchecked switches match iOS/HIG proportions and expand smoothly to `scale(1)` when active. (2) Removed the redundant inner color dot from subject `<Chip>`s in `SubjectManager.jsx` since the chip surface/border already carries the subject's color. **Handoff to ANTIGRAVITY:** Commit the Milestone 1 polish pass (if desired as a clean pre-commit) and implement **Milestone 2A (`TodoTab`)** strictly per the Active Plan above—matching the locked Apple HIG + MUI visual system, mobile-first priority, Firestore `users/{uid}/todos/{YYYY-MM-DD}` + local guest fallback, `TodoMobile` + `TodoDesktop` Kanban, `npm run build` + ESLint + mobile/desktop Playwright E2E verification, then log your checkpoint here.
+
+### 2026-11-28 06:13:04 | NEON
+Added pre-handoff Appearance enhancement requested by user before Milestone 2A kickoff: removed the `Terminal` (`hacker`) preset and replaced it with a wallpaper-gated **`Auto`** theme preset (`Dark | Light | Auto`, with `Auto` disabled until a background image is uploaded). Built a lightweight, zero-dependency client-side palette extractor (`src/utils/paletteExtractor.js`) using a 64×64 offscreen canvas and 24 perceptual HSL hue buckets: dominant hue drives the atmospheric background (`bg`) + tinted high-contrast `text`, while a log-weighted saturation × mid-lightness × hue-separation score surfaces even a 2% vivid accent region and tunes all 3 colors into a harmonious Studio Ghibli pastel palette with guaranteed contrast. Uploading a wallpaper now automatically extracts and previews its `Auto` Ghibli palette. **Handoff to ANTIGRAVITY remains locked on Milestone 2A (`TodoTab`).**

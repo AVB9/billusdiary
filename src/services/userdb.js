@@ -8,7 +8,45 @@ export const DEFAULT_THEME = {
     primary: '#ff3b3b',
     bg: '#0a0a0a',
     text: '#ffffff',
+    bgFrost: 14,
 };
+
+export const BG_IMAGE_STORAGE_KEY = 'billu_bg_image_v1';
+export const BG_IMAGE_EVENT = 'BILLU_BG_IMAGE_UPDATED';
+
+export function getSavedBgImage() {
+    if (typeof window === 'undefined') return '';
+    try {
+        return localStorage.getItem(BG_IMAGE_STORAGE_KEY) || '';
+    } catch {
+        return '';
+    }
+}
+
+export function setSavedBgImage(dataUrl) {
+    if (typeof window === 'undefined') return;
+    try {
+        if (dataUrl) {
+            localStorage.setItem(BG_IMAGE_STORAGE_KEY, dataUrl);
+        } else {
+            localStorage.removeItem(BG_IMAGE_STORAGE_KEY);
+        }
+        window.dispatchEvent(new CustomEvent(BG_IMAGE_EVENT, { detail: dataUrl || '' }));
+    } catch {
+        throw new Error('Image is too large for browser storage. Try a smaller image.');
+    }
+}
+
+function isLightHexColor(hex) {
+    if (typeof hex !== 'string') return false;
+    const clean = hex.trim().replace('#', '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return false;
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return luminance > 0.52;
+}
 
 export const DEFAULT_PREFERENCES = {
     touchPaws: false,
@@ -75,12 +113,18 @@ export function normalizeUserProfile(rawData = {}) {
     const rawPrefs = data.preferences && typeof data.preferences === 'object' ? data.preferences : {};
     const rawGoal = data.ultimateGoal && typeof data.ultimateGoal === 'object' ? data.ultimateGoal : {};
 
+    const parsedFrost =
+        typeof rawTheme.bgFrost === 'number' && Number.isFinite(rawTheme.bgFrost)
+            ? Math.min(36, Math.max(0, Math.round(rawTheme.bgFrost)))
+            : DEFAULT_THEME.bgFrost;
+
     return {
         displayName: rawDisplayName,
         theme: {
             primary: typeof rawTheme.primary === 'string' && rawTheme.primary ? rawTheme.primary : DEFAULT_THEME.primary,
             bg: typeof rawTheme.bg === 'string' && rawTheme.bg ? rawTheme.bg : DEFAULT_THEME.bg,
             text: typeof rawTheme.text === 'string' && rawTheme.text ? rawTheme.text : DEFAULT_THEME.text,
+            bgFrost: parsedFrost,
         },
         preferences: {
             touchPaws:
@@ -178,13 +222,20 @@ export function normalizeSubjectGroups(rawGroups) {
 
 /**
  * Apply theme CSS variables directly to document.documentElement.
+ * Computes neutral --glass-ink strictly from theme.bg luminance so text color never bleeds into surfaces.
  */
 export function applyThemeToDOM(theme) {
     if (typeof document === 'undefined' || !theme) return;
     const root = document.documentElement;
     if (theme.primary) root.style.setProperty('--color-primary', theme.primary);
-    if (theme.bg) root.style.setProperty('--color-bg', theme.bg);
+    if (theme.bg) {
+        root.style.setProperty('--color-bg', theme.bg);
+        root.style.setProperty('--glass-ink', isLightHexColor(theme.bg) ? '#000000' : '#ffffff');
+    }
     if (theme.text) root.style.setProperty('--color-text', theme.text);
+    if (typeof theme.bgFrost === 'number' && Number.isFinite(theme.bgFrost)) {
+        root.style.setProperty('--bg-frost', `${Math.min(36, Math.max(0, Math.round(theme.bgFrost)))}px`);
+    }
 }
 
 /**
@@ -260,10 +311,16 @@ export async function saveDisplayName(uid, displayName) {
  */
 export async function saveUserTheme(uid, theme) {
     if (!uid) throw new Error('User ID is required.');
+    const rawFrost = theme?.bgFrost;
+    const bgFrost =
+        typeof rawFrost === 'number' && Number.isFinite(rawFrost)
+            ? Math.min(36, Math.max(0, Math.round(rawFrost)))
+            : DEFAULT_THEME.bgFrost;
     const cleanTheme = {
         primary: theme?.primary || DEFAULT_THEME.primary,
         bg: theme?.bg || DEFAULT_THEME.bg,
         text: theme?.text || DEFAULT_THEME.text,
+        bgFrost,
     };
     await updateUserProfile(uid, { theme: cleanTheme });
     return cleanTheme;

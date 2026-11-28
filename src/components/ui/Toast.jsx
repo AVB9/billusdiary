@@ -1,7 +1,7 @@
 // src/components/ui/Toast.jsx
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createContext, useCallback, useContext, useState } from 'react';
 import Box from '@mui/material/Box';
+import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
 const ToastContext = createContext(null);
@@ -26,72 +26,69 @@ const VARIANT_STYLES = {
 };
 
 /**
- * Presentational glassmorphic toast banner using designsys.css tokens only.
+ * Presentational glassmorphic toast built on MUI Snackbar using designsys.css tokens.
  */
-export function Toast({ open, message, type = 'info', onDismiss }) {
-    if (typeof document === 'undefined') return null;
-
+export function Toast({ open, message, type = 'info', duration = 2800, onDismiss }) {
     const palette = VARIANT_STYLES[type] || VARIANT_STYLES.info;
 
-    return createPortal(
-        <Box
-            role="status"
-            aria-live="polite"
-            onClick={open ? onDismiss : undefined}
-            sx={{
-                position: 'fixed',
-                top: 'var(--pad-md)',
-                left: '50%',
-                zIndex: 100000,
-                width: 'calc(100% - 32px)',
-                maxWidth: '420px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 'var(--pad-sm)',
-                padding: '12px var(--pad-lg)',
-                borderRadius: 'var(--rad-md)',
-                background: 'color-mix(in srgb, var(--color-surface) 84%, transparent)',
-                backdropFilter: 'var(--blur-heavy)',
-                WebkitBackdropFilter: 'var(--blur-heavy)',
-                border: '1px solid',
-                borderColor: palette.borderColor,
-                boxShadow: 'var(--shadow-lg)',
-                color: 'var(--color-text)',
-                cursor: open ? 'pointer' : 'default',
-                pointerEvents: open ? 'auto' : 'none',
-                transform: open
-                    ? 'translate(-50%, 0) scale(1)'
-                    : 'translate(-50%, -140%) scale(0.96)',
-                opacity: open ? 1 : 0,
-                transition: 'var(--trans-smooth)',
-                boxSizing: 'border-box',
+    return (
+        <Snackbar
+            open={open}
+            autoHideDuration={duration > 0 ? duration : null}
+            onClose={(_, reason) => {
+                if (reason === 'clickaway') return;
+                onDismiss?.();
             }}
+            anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+            sx={{ zIndex: 100000, mt: 1 }}
         >
             <Box
-                component="span"
+                role="status"
+                aria-live="polite"
+                onClick={onDismiss}
                 sx={{
-                    width: '8px',
-                    height: '8px',
-                    borderRadius: 'var(--rad-circle)',
-                    backgroundColor: palette.dotColor,
-                    flexShrink: 0,
-                }}
-            />
-            <Typography
-                sx={{
-                    fontSize: '0.85rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.4px',
+                    width: 'calc(100vw - 32px)',
+                    maxWidth: '400px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 'var(--pad-sm)',
+                    padding: '12px var(--pad-lg)',
+                    borderRadius: 'var(--rad-pill)',
+                    background: 'color-mix(in srgb, var(--color-surface) 88%, transparent)',
+                    backdropFilter: 'var(--blur-heavy)',
+                    WebkitBackdropFilter: 'var(--blur-heavy)',
+                    border: '1px solid',
+                    borderColor: palette.borderColor,
+                    boxShadow: 'var(--shadow-lg)',
                     color: 'var(--color-text)',
-                    textAlign: 'center',
-                    lineHeight: 1.35,
+                    cursor: 'pointer',
+                    boxSizing: 'border-box',
                 }}
             >
-                {message}
-            </Typography>
-        </Box>,
-        document.body
+                <Box
+                    component="span"
+                    sx={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: 'var(--rad-circle)',
+                        backgroundColor: palette.dotColor,
+                        flexShrink: 0,
+                    }}
+                />
+                <Typography
+                    sx={{
+                        fontSize: '0.84rem',
+                        fontWeight: 700,
+                        color: 'var(--color-text)',
+                        textAlign: 'center',
+                        lineHeight: 1.35,
+                    }}
+                >
+                    {message}
+                </Typography>
+            </Box>
+        </Snackbar>
     );
 }
 
@@ -103,14 +100,10 @@ export function ToastProvider({ children }) {
         open: false,
         message: '',
         type: 'info',
+        duration: 2800,
     });
-    const timerRef = useRef(null);
 
     const dismissToast = useCallback(() => {
-        if (timerRef.current) {
-            clearTimeout(timerRef.current);
-            timerRef.current = null;
-        }
         setToastState((prev) => ({ ...prev, open: false }));
     }, []);
 
@@ -121,31 +114,13 @@ export function ToastProvider({ children }) {
             typeof typeOrOptions === 'string'
                 ? { type: typeOrOptions }
                 : typeOrOptions || {};
-        const type = options.type || 'info';
-        const duration = typeof options.duration === 'number' ? options.duration : 2800;
-
-        if (timerRef.current) {
-            clearTimeout(timerRef.current);
-        }
 
         setToastState({
             open: true,
             message: String(message),
-            type,
+            type: options.type || 'info',
+            duration: typeof options.duration === 'number' ? options.duration : 2800,
         });
-
-        if (duration > 0) {
-            timerRef.current = setTimeout(() => {
-                setToastState((prev) => ({ ...prev, open: false }));
-                timerRef.current = null;
-            }, duration);
-        }
-    }, []);
-
-    useEffect(() => {
-        return () => {
-            if (timerRef.current) clearTimeout(timerRef.current);
-        };
     }, []);
 
     return (
@@ -155,6 +130,7 @@ export function ToastProvider({ children }) {
                 open={toastState.open}
                 message={toastState.message}
                 type={toastState.type}
+                duration={toastState.duration}
                 onDismiss={dismissToast}
             />
         </ToastContext.Provider>

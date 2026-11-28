@@ -1,27 +1,29 @@
-/* src/styles/designsys.css */
+/* src/designsys.css */
 /* =================================================================
    1. CORE VARIABLES (The Absolute Source of Truth)
    ================================================================= */
 :root {
-    /* 🔴 THE 3 USER INPUTS (Your JS will only ever change these 3 lines) */
+    /* THE 3 USER INPUTS + WALLPAPER FROST */
     --color-bg: #0a0a0a;
     --color-text: #ffffff;
     --color-primary: #ff3b3b;
-    
-    /* 🟢 THE ENGINE: Algorithmic Colors (Do not touch via JS) */
-    /* Surface is just the Background color with 8% white mixed in (Result: #1a1a1a) */
-    --color-surface: color-mix(in srgb, var(--color-bg) 92%, white);
-    
-    /* Muted text is just the Text color at 55% opacity (Result: #888888) */
+    --bg-frost: 14px;
+
+    /* NEUTRAL SURFACE LUMINANCE INK (auto-set by applyThemeToDOM: #ffffff on dark bg, #000000 on light bg)
+       Decoupled from --color-text so changing text color NEVER tints glass panels or borders. */
+    --glass-ink: #ffffff;
+
+    /* ALGORITHMIC SURFACES (derived strictly from --color-bg and neutral --glass-ink) */
+    --color-surface: color-mix(in srgb, var(--color-bg) 92%, var(--glass-ink));
     --color-text-muted: color-mix(in srgb, var(--color-text) 55%, transparent);
 
-    /* Glass & Alpha Colors (These now adapt automatically to light/dark themes!) */
-    --color-glass-bg: color-mix(in srgb, var(--color-text) 8%, transparent);
-    --color-glass-tint: color-mix(in srgb, var(--color-bg) 45%, transparent);
-    --color-glass-border: color-mix(in srgb, var(--color-text) 8%, transparent);
-    --color-glass-white: color-mix(in srgb, var(--color-text) 15%, transparent);
+    /* GLASS & ALPHA TOKENS */
+    --color-glass-bg: color-mix(in srgb, var(--glass-ink) 7%, transparent);
+    --color-glass-tint: color-mix(in srgb, var(--color-bg) 52%, transparent);
+    --color-glass-border: color-mix(in srgb, var(--glass-ink) 10%, transparent);
+    --color-glass-white: color-mix(in srgb, var(--glass-ink) 16%, transparent);
 
-    /* Semantic Colors (Base colors are hardcoded, but backgrounds/borders are calculated) */
+    /* SEMANTIC COLORS */
     --color-danger: #ff5252;
     --color-danger-bg: color-mix(in srgb, var(--color-danger) 15%, transparent);
     --color-danger-border: color-mix(in srgb, var(--color-danger) 30%, transparent);
@@ -30,13 +32,13 @@
     --color-success-bg: color-mix(in srgb, var(--color-success) 15%, transparent);
     --color-success-border: color-mix(in srgb, var(--color-success) 30%, transparent);
 
-    /* Wordle Specific Colors (Hardcoded because game rules don't change with themes) */
+    /* WORDLE SPECIFIC COLORS */
     --color-wordle-correct: #538d4e;
     --color-wordle-present: #b59f3b;
     --color-wordle-absent: #3a3a3c;
-    
+
     /* =================================================================
-       2. HARDWARE, LAYOUT & SPACING (Untouched)
+       2. HARDWARE, LAYOUT & SPACING
        ================================================================= */
     --max-mobile-width: 480px;
     --max-desktop-width: 1200px;
@@ -47,14 +49,14 @@
     --pad-md: 15px;
     --pad-lg: 20px;
     --pad-xl: 25px;
-    
+
     /* Radii & Borders */
     --rad-sm: 10px;
     --rad-md: 12px;
     --rad-lg: 20px;
     --rad-pill: 50px;
     --rad-circle: 50%;
-    
+
     /* Shadows & Blurs */
     --blur-glass: blur(15px);
     --blur-heavy: blur(25px);
@@ -63,7 +65,7 @@
     --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.5);
     --shadow-glow: 0 0 40px color-mix(in srgb, var(--color-primary) 40%, transparent);
     --shadow-inset: inset 0 0 0 1px var(--color-primary);
-    
+
     /* Animations & Fonts */
     --trans-fast: all 0.2s ease;
     --trans-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -79,4 +81,30 @@ body {
     margin: 0;
     padding: 0;
     -webkit-font-smoothing: antialiased;
+}
+
+/* Full-bleed frosted wallpaper backdrop (rendered behind app content) */
+.app-wallpaper-root {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.app-wallpaper-image {
+    position: absolute;
+    inset: -28px;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    filter: blur(var(--bg-frost, 14px));
+    transform: scale(1.06) translateZ(0);
+    will-change: filter;
+}
+
+.app-wallpaper-scrim {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--color-bg) 42%, transparent);
 }

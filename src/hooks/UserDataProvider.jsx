@@ -2,8 +2,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
     applyThemeToDOM,
+    BG_IMAGE_EVENT,
     DEFAULT_SUBJECT_GROUPS,
+    DEFAULT_THEME,
     DEFAULT_USER_PROFILE,
+    getSavedBgImage,
     subscribeToSubjects,
     subscribeToUserProfile,
 } from '@services/userdb';
@@ -11,7 +14,8 @@ import { UserDataContext } from '@/hooks/userDataContext';
 
 /**
  * Holds shared real-time Firestore subscriptions for the authenticated user
- * (users/{uid} and users/{uid}/tabs/subjects) and applies saved theme tokens.
+ * (users/{uid} and users/{uid}/tabs/subjects), syncs theme tokens, and renders
+ * the frosted wallpaper layer when a background image is active.
  */
 export default function UserDataProvider({ uid, children }) {
     const [profileState, setProfileState] = useState({
@@ -24,6 +28,15 @@ export default function UserDataProvider({ uid, children }) {
         data: DEFAULT_SUBJECT_GROUPS,
         error: null,
     });
+    const [bgImage, setBgImage] = useState(() => getSavedBgImage());
+
+    useEffect(() => {
+        const onBgChange = (e) => {
+            setBgImage(typeof e.detail === 'string' ? e.detail : getSavedBgImage());
+        };
+        window.addEventListener(BG_IMAGE_EVENT, onBgChange);
+        return () => window.removeEventListener(BG_IMAGE_EVENT, onBgChange);
+    }, []);
 
     useEffect(() => {
         if (!uid) return undefined;
@@ -67,10 +80,16 @@ export default function UserDataProvider({ uid, children }) {
     const themePrimary = profile.theme.primary;
     const themeBg = profile.theme.bg;
     const themeText = profile.theme.text;
+    const themeBgFrost = profile.theme.bgFrost ?? DEFAULT_THEME.bgFrost;
 
     useEffect(() => {
-        applyThemeToDOM({ primary: themePrimary, bg: themeBg, text: themeText });
-    }, [themePrimary, themeBg, themeText]);
+        applyThemeToDOM({
+            primary: themePrimary,
+            bg: themeBg,
+            text: themeText,
+            bgFrost: themeBgFrost,
+        });
+    }, [themePrimary, themeBg, themeText, themeBgFrost]);
 
     const value = useMemo(
         () => ({
@@ -93,5 +112,18 @@ export default function UserDataProvider({ uid, children }) {
         ]
     );
 
-    return <UserDataContext.Provider value={value}>{children}</UserDataContext.Provider>;
+    return (
+        <UserDataContext.Provider value={value}>
+            {bgImage && (
+                <div className="app-wallpaper-root" aria-hidden="true">
+                    <div
+                        className="app-wallpaper-image"
+                        style={{ backgroundImage: `url(${bgImage})` }}
+                    />
+                    <div className="app-wallpaper-scrim" />
+                </div>
+            )}
+            {children}
+        </UserDataContext.Provider>
+    );
 }

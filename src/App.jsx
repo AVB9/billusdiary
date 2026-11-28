@@ -2,15 +2,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import BottomNav from '@layout/BottomNav';
-import OnBoarding from '@layout/OnBoarding'; 
-import DevPanel from '@layout/DevPanel'; 
-import Wordle from '@widgets/wordle/Wordle'; 
+import DevPanel from '@layout/DevPanel';
+import Wordle from '@widgets/wordle/Wordle';
 
-import { subscribeToAuthChanges } from './services/auth'; 
+import { loginAsGuest, subscribeToAuthChanges } from './services/auth';
 import UserDataProvider from '@/hooks/UserDataProvider';
 
 // THE NEW REGISTRY IMPORT
 import { TAB_REGISTRY } from '@tabs/TabRegistry';
+
+const LOCAL_GUEST_USER = {
+    uid: null,
+    isAnonymous: true,
+    isLocalGuest: true,
+};
 
 // ============================================================================
 // MAIN OS WRAPPER
@@ -21,7 +26,7 @@ const MainOS = ({ activeIndex, handleTabChange, user, activeTabs }) => (
             <div style={{ width: '100%' }}>
                 {activeTabs.map((tab, idx) => (
                     <div key={tab.id} style={{ display: activeIndex === idx ? 'block' : 'none', width: '100%' }}>
-                        {React.cloneElement(tab.component, { uid: user.uid })}
+                        {React.cloneElement(tab.component, { uid: user?.uid || null })}
                     </div>
                 ))}
             </div>
@@ -35,8 +40,8 @@ export default function App() {
     const [isAuthLoading, setIsAuthLoading] = useState(true);
 
     // DYNAMIC CONFIGURATION (Later, fetch these two from Firebase!)
-    const [navConfig, setNavConfig] = useState(['momentum', 'planner', 'home', 'todo', 'settings']);
-    const [defaultTabId, setDefaultTabId] = useState('home');
+    const [navConfig] = useState(['momentum', 'planner', 'home', 'todo', 'settings']);
+    const [defaultTabId] = useState('home');
 
     // Resolve IDs to actual component objects using the new TabRegistry
     const activeTabs = navConfig.map(id => TAB_REGISTRY[id]).filter(Boolean);
@@ -44,19 +49,47 @@ export default function App() {
     // Initial starting index based on the defaultTabId inside the user's config
     const startingIndex = navConfig.indexOf(defaultTabId) !== -1 ? navConfig.indexOf(defaultTabId) : 0;
     const [activeIndex, setActiveIndex] = useState(startingIndex);
-    
+
     const scrollPositions = useRef({});
+    const guestAttemptedRef = useRef(false);
 
     useEffect(() => {
+        let isMounted = true;
+
         const unsubscribe = subscribeToAuthChanges((currentUser) => {
-            setUser(currentUser);
-            setIsAuthLoading(false);
-            
-            // NOTE: Here is where you will fetch user doc from Firebase
-            // and update setNavConfig(userData.navSequence) 
-            // and setDefaultTabId(userData.defaultTab)
+            if (!isMounted) return;
+
+            if (currentUser) {
+                setUser(currentUser);
+                setIsAuthLoading(false);
+                return;
+            }
+
+            // No signed-in user: silently create an anonymous guest session once,
+            // and fall back to instant local guest access if auth/emulator is unavailable.
+            if (!guestAttemptedRef.current) {
+                guestAttemptedRef.current = true;
+                loginAsGuest()
+                    .then((guestUser) => {
+                        if (!isMounted) return;
+                        setUser(guestUser);
+                        setIsAuthLoading(false);
+                    })
+                    .catch(() => {
+                        if (!isMounted) return;
+                        setUser(LOCAL_GUEST_USER);
+                        setIsAuthLoading(false);
+                    });
+            } else {
+                setUser(LOCAL_GUEST_USER);
+                setIsAuthLoading(false);
+            }
         });
-        return () => unsubscribe();
+
+        return () => {
+            isMounted = false;
+            unsubscribe();
+        };
     }, []);
 
     const handleTabChange = (newIndex) => {
@@ -65,7 +98,7 @@ export default function App() {
     };
 
     useEffect(() => {
-        if (!user) return; 
+        if (!user) return;
         // Look up by dynamic ID string instead of fixed position
         if (navConfig[activeIndex] === 'home') {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -79,22 +112,15 @@ export default function App() {
         return <div style={{ display: 'flex', minHeight: '100vh', justifyContent: 'center', alignItems: 'center' }}>Loading OS...</div>;
     }
 
-    if (!user) {
-        return (
-            <>
-                <DevPanel user={user} />
-                <OnBoarding />
-            </>
-        );
-    }
+    const activeUser = user || LOCAL_GUEST_USER;
 
     return (
-        <UserDataProvider uid={user.uid}>
-            <DevPanel user={user} />
-            
+        <UserDataProvider uid={activeUser.uid}>
+            <DevPanel user={activeUser} />
+
             <Routes>
-                <Route path="/" element={<MainOS activeIndex={activeIndex} handleTabChange={handleTabChange} user={user} activeTabs={activeTabs} />} />
-                <Route path="/wordle" element={<Wordle user={user} />} />
+                <Route path="/" element={<MainOS activeIndex={activeIndex} handleTabChange={handleTabChange} user={activeUser} activeTabs={activeTabs} />} />
+                <Route path="/wordle" element={<Wordle user={activeUser} />} />
             </Routes>
         </UserDataProvider>
     );

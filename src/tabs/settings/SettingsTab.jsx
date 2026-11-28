@@ -1,59 +1,76 @@
 // src/tabs/settings/SettingsTab.jsx
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Divider from '@mui/material/Divider';
+import Slider from '@mui/material/Slider';
 import Stack from '@mui/material/Stack';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import GlassPanel from '@ui/GlassPanel';
-import GlassInput from '@ui/GlassInput';
 import Toggle from '@ui/Toggle';
-import { PrimaryButton, SecondaryButton } from '@ui/Button';
+import { PrimaryButton } from '@ui/Button';
 import { useToast } from '@ui/Toast';
 import { auth } from '@services/firebase';
-import { logoutUser } from '@services/auth';
-import { useThemeManager } from '@/hooks/useThemeManager';
+import { loginWithGoogle, logoutUser } from '@services/auth';
+import { DEFAULT_THEME } from '@services/userdb';
+import { THEME_PRESETS, useThemeManager } from '@/hooks/useThemeManager';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { sanitizeName } from '@/utils/sanitize';
 import SubjectManager from '@tabs/settings/SubjectManager';
 
 const styles = {
     container: {
-        p: 'var(--pad-lg)',
+        px: { xs: '16px', sm: '24px' },
+        pt: '24px',
         pb: 'var(--nav-height)',
         display: 'flex',
         flexDirection: 'column',
-        gap: 'var(--pad-lg)',
-        maxWidth: '640px',
+        gap: '24px',
+        maxWidth: '580px',
         margin: '0 auto',
-        animation: 'fadeIn 0.3s ease',
+        animation: 'fadeIn 0.25s ease',
     },
-    panel: {
-        p: 'var(--pad-lg)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--pad-md)',
-    },
-    sectionLabel: {
+    sectionCaption: {
         color: 'var(--color-text-muted)',
         textTransform: 'uppercase',
-        letterSpacing: '1px',
-        fontSize: '0.75rem',
-        fontWeight: 800,
+        letterSpacing: '0.8px',
+        fontSize: '0.72rem',
+        fontWeight: 700,
+        px: '14px',
+        mb: '6px',
     },
-    rowBox: {
+    groupPanel: {
+        p: 0,
+        overflow: 'hidden',
+        borderRadius: 'var(--rad-lg)',
+    },
+    row: {
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        gap: 'var(--pad-md)',
-        p: 'var(--pad-md)',
-        borderRadius: 'var(--rad-md)',
-        backgroundColor: 'var(--color-glass-bg)',
-        border: '1px solid var(--color-glass-border)',
+        gap: '12px',
+        px: '16px',
+        py: '13px',
+        minHeight: '52px',
+        boxSizing: 'border-box',
+    },
+    rowDivider: {
+        ml: '16px',
+        borderColor: 'var(--color-glass-border)',
+    },
+    rowLabel: {
+        fontWeight: 600,
+        fontSize: '0.94rem',
+        color: 'var(--color-text)',
     },
     colorSwatchWrap: {
-        width: '44px',
-        height: '44px',
+        width: '30px',
+        height: '30px',
         borderRadius: 'var(--rad-circle)',
-        border: '2px solid var(--color-glass-border)',
+        border: '2px solid var(--color-glass-white)',
         position: 'relative',
         overflow: 'hidden',
         flexShrink: 0,
@@ -70,13 +87,74 @@ const styles = {
         padding: 0,
         margin: 0,
     },
+    segmentedGroup: {
+        width: '100%',
+        p: '3px',
+        borderRadius: 'var(--rad-md)',
+        backgroundColor: 'var(--color-glass-bg)',
+        border: '1px solid var(--color-glass-border)',
+        '& .MuiToggleButton-root': {
+            flex: 1,
+            border: 'none',
+            borderRadius: 'calc(var(--rad-md) - 3px) !important',
+            py: '6px',
+            fontSize: '0.8rem',
+            fontWeight: 700,
+            textTransform: 'none',
+            color: 'var(--color-text-muted)',
+            transition: 'var(--trans-fast)',
+            '&.Mui-selected': {
+                backgroundColor: 'var(--color-primary)',
+                color: 'var(--color-text)',
+                '&:hover': {
+                    backgroundColor: 'var(--color-primary)',
+                },
+            },
+            '&.Mui-disabled': {
+                color: 'var(--color-text-muted)',
+                opacity: 0.35,
+                border: 'none',
+            },
+        },
+    },
 };
+
+function detectActivePreset(theme, autoPalette, hasBgImage) {
+    if (
+        hasBgImage &&
+        autoPalette &&
+        autoPalette.primary?.toLowerCase() === theme.primary?.toLowerCase() &&
+        autoPalette.bg?.toLowerCase() === theme.bg?.toLowerCase() &&
+        autoPalette.text?.toLowerCase() === theme.text?.toLowerCase()
+    ) {
+        return 'auto';
+    }
+    const match = Object.entries(THEME_PRESETS).find(
+        ([, preset]) =>
+            preset.primary.toLowerCase() === theme.primary?.toLowerCase() &&
+            preset.bg.toLowerCase() === theme.bg?.toLowerCase() &&
+            preset.text.toLowerCase() === theme.text?.toLowerCase()
+    );
+    return match ? match[0] : null;
+}
 
 export default function SettingsTab({ uid }) {
     const { profile, updateDisplayName, updatePreferences } = useUserProfile(uid);
-    const { theme, previewColor, saveTheme, applyPreset, isSaving: isSavingTheme } =
-        useThemeManager(uid);
+    const {
+        theme,
+        bgImage,
+        autoPalette,
+        previewColor,
+        previewFrost,
+        uploadBgImage,
+        removeBgImage,
+        saveTheme,
+        applyPreset,
+        isSaving: isSavingTheme,
+    } = useThemeManager(uid);
     const { showToast } = useToast();
+
+    const fileInputRef = useRef(null);
 
     const currentUser = auth.currentUser;
     const isGuest = !currentUser || currentUser.isAnonymous || !currentUser.email;
@@ -85,12 +163,17 @@ export default function SettingsTab({ uid }) {
 
     const [nameDraft, setNameDraft] = useState(null);
     const [isSavingName, setIsSavingName] = useState(false);
+    const [isSigningIn, setIsSigningIn] = useState(false);
     const [isSigningOut, setIsSigningOut] = useState(false);
 
     const displayNameValue = nameDraft !== null ? nameDraft : savedDisplayName;
     const cleanedDraft = sanitizeName(displayNameValue);
     const canSaveName =
         Boolean(cleanedDraft) && cleanedDraft !== savedDisplayName && !isSavingName;
+
+    const avatarInitial = (savedDisplayName || 'B').trim().charAt(0).toUpperCase();
+    const activePreset = detectActivePreset(theme, autoPalette, Boolean(bgImage));
+    const frostValue = theme.bgFrost ?? DEFAULT_THEME.bgFrost;
 
     const handleSaveDisplayName = async () => {
         const cleaned = sanitizeName(displayNameValue);
@@ -109,129 +192,163 @@ export default function SettingsTab({ uid }) {
         }
 
         setNameDraft(null);
-        showToast('Display name updated', 'success');
     };
 
     const handleSaveTheme = async () => {
         const result = await saveTheme();
         if (!result.ok) {
             showToast(result.error, 'error');
-            return;
         }
-        showToast('Theme saved', 'success');
     };
 
-    const handlePreferenceToggle = async (key, nextValue, label) => {
+    const handleWallpaperChange = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const result = await uploadBgImage(file);
+        if (!result.ok) {
+            showToast(result.error, 'error');
+        }
+    };
+
+    const handlePreferenceToggle = async (key, nextValue) => {
         const result = await updatePreferences({
             ...profile.preferences,
             [key]: nextValue,
         });
         if (!result.ok) {
             showToast(result.error, 'error');
-            return;
         }
-        showToast(`${label} ${nextValue ? 'enabled' : 'disabled'}`, 'success');
+    };
+
+    const handleGoogleSignIn = async () => {
+        setIsSigningIn(true);
+        try {
+            await loginWithGoogle();
+            showToast('Signed in with Google', 'success');
+        } catch {
+            showToast('Failed to sign in with Google', 'error');
+        } finally {
+            setIsSigningIn(false);
+        }
     };
 
     const handleSignOut = async () => {
         setIsSigningOut(true);
         try {
             await logoutUser();
+            showToast('Signed out', 'info');
         } catch {
-            setIsSigningOut(false);
             showToast('Failed to sign out', 'error');
+        } finally {
+            setIsSigningOut(false);
         }
     };
 
     return (
         <Box sx={styles.container}>
-            <Typography variant="h4" sx={{ fontWeight: 800, color: 'var(--color-text)' }}>
+            <Typography
+                variant="h4"
+                sx={{
+                    fontWeight: 800,
+                    letterSpacing: '-0.6px',
+                    color: 'var(--color-text)',
+                    px: '4px',
+                }}
+            >
                 Settings
             </Typography>
 
-            {/* 1. PROFILE & ACCOUNT */}
-            <GlassPanel sx={styles.panel}>
-                <Typography sx={styles.sectionLabel}>Profile &amp; Account</Typography>
-
-                <Box sx={{ ...styles.rowBox, flexWrap: 'wrap' }}>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                            <Typography
+            {/* 1. ACCOUNT (Apple HIG Grouped Profile Card) */}
+            <Box>
+                <Typography sx={styles.sectionCaption}>Account</Typography>
+                <GlassPanel sx={styles.groupPanel}>
+                    <Box sx={{ ...styles.row, py: '14px' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                            <Avatar
                                 sx={{
-                                    fontWeight: 800,
-                                    fontSize: '1rem',
+                                    width: 44,
+                                    height: 44,
+                                    bgcolor: 'var(--color-primary)',
                                     color: 'var(--color-text)',
-                                }}
-                            >
-                                {savedDisplayName || 'Billu User'}
-                            </Typography>
-                            <Box
-                                component="span"
-                                sx={{
-                                    fontSize: '0.68rem',
                                     fontWeight: 800,
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.6px',
-                                    px: 1.25,
-                                    py: '2px',
-                                    borderRadius: 'var(--rad-pill)',
-                                    backgroundColor: isGuest
-                                        ? 'var(--color-glass-white)'
-                                        : 'var(--color-success-bg)',
-                                    border: isGuest
-                                        ? '1px solid var(--color-glass-border)'
-                                        : '1px solid var(--color-success-border)',
-                                    color: isGuest
-                                        ? 'var(--color-text-muted)'
-                                        : 'var(--color-success)',
+                                    fontSize: '1.05rem',
                                 }}
                             >
-                                {isGuest ? 'Guest' : 'Google'}
+                                {avatarInitial}
+                            </Avatar>
+                            <Box sx={{ minWidth: 0, flex: 1 }}>
+                                <Typography
+                                    sx={{
+                                        fontWeight: 700,
+                                        fontSize: '1rem',
+                                        color: 'var(--color-text)',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                    }}
+                                >
+                                    {savedDisplayName || 'Billu User'}
+                                </Typography>
+                                <Typography
+                                    sx={{
+                                        fontSize: '0.78rem',
+                                        color: 'var(--color-text-muted)',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                    }}
+                                >
+                                    {currentUser?.email || 'Guest · Sign in to sync across devices'}
+                                </Typography>
                             </Box>
                         </Box>
-                        <Typography
-                            sx={{
-                                fontSize: '0.8rem',
-                                color: 'var(--color-text-muted)',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                            }}
-                        >
-                            {currentUser?.email || 'Anonymous guest session'}
-                        </Typography>
+
+                        {isGuest ? (
+                            <Button
+                                size="small"
+                                variant="text"
+                                onClick={handleGoogleSignIn}
+                                disabled={isSigningIn}
+                                sx={{
+                                    color: 'var(--color-primary)',
+                                    fontWeight: 700,
+                                    textTransform: 'none',
+                                    flexShrink: 0,
+                                }}
+                            >
+                                {isSigningIn ? 'Connecting...' : 'Sign in'}
+                            </Button>
+                        ) : (
+                            <Button
+                                size="small"
+                                variant="text"
+                                onClick={handleSignOut}
+                                disabled={isSigningOut}
+                                sx={{
+                                    color: 'var(--color-danger)',
+                                    fontWeight: 700,
+                                    textTransform: 'none',
+                                    flexShrink: 0,
+                                }}
+                            >
+                                {isSigningOut ? 'Signing out...' : 'Sign Out'}
+                            </Button>
+                        )}
                     </Box>
 
-                    <SecondaryButton
-                        onClick={handleSignOut}
-                        disabled={isSigningOut}
-                        sx={{
-                            color: 'var(--color-danger)',
-                            backgroundColor: 'var(--color-danger-bg)',
-                            border: '1px solid var(--color-danger-border)',
-                            px: 2,
-                        }}
-                    >
-                        {isSigningOut ? 'Signing out...' : 'Sign Out'}
-                    </SecondaryButton>
-                </Box>
+                    <Divider sx={styles.rowDivider} />
 
-                <Box>
-                    <Typography sx={{ ...styles.sectionLabel, mb: 1 }}>
-                        Display Name
-                    </Typography>
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            gap: 'var(--pad-sm)',
-                            alignItems: 'stretch',
-                            flexWrap: 'wrap',
-                        }}
-                    >
-                        <Box sx={{ flex: '1 1 200px' }}>
-                            <GlassInput
+                    <Box sx={styles.row}>
+                        <Typography sx={{ ...styles.rowLabel, flexShrink: 0 }}>
+                            Display Name
+                        </Typography>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, justifyContent: 'flex-end', minWidth: 0 }}>
+                            <Box
+                                component="input"
                                 type="text"
                                 maxLength={40}
-                                placeholder="Your display name..."
+                                placeholder="Your name"
                                 value={displayNameValue}
                                 onChange={(e) => setNameDraft(e.target.value)}
                                 onKeyDown={(e) => {
@@ -239,36 +356,71 @@ export default function SettingsTab({ uid }) {
                                         handleSaveDisplayName();
                                     }
                                 }}
-                                style={{
-                                    textAlign: 'left',
-                                    borderRadius: 'var(--rad-md)',
-                                    background: 'var(--color-glass-tint)',
+                                sx={{
+                                    width: '100%',
+                                    maxWidth: '200px',
+                                    background: 'transparent',
+                                    border: 'none',
+                                    outline: 'none',
+                                    color: 'var(--color-text-muted)',
+                                    fontFamily: 'inherit',
+                                    fontSize: '0.92rem',
+                                    fontWeight: 600,
+                                    textAlign: 'right',
+                                    '&:focus': { color: 'var(--color-text)' },
                                 }}
                             />
+                            {canSaveName && (
+                                <Button
+                                    size="small"
+                                    variant="text"
+                                    onClick={handleSaveDisplayName}
+                                    disabled={isSavingName}
+                                    sx={{
+                                        color: 'var(--color-primary)',
+                                        fontWeight: 800,
+                                        textTransform: 'none',
+                                        minWidth: 0,
+                                        px: 1,
+                                    }}
+                                >
+                                    {isSavingName ? '...' : 'Save'}
+                                </Button>
+                            )}
                         </Box>
-                        <PrimaryButton
-                            onClick={handleSaveDisplayName}
-                            disabled={!canSaveName}
-                            sx={{ px: 3 }}
-                        >
-                            {isSavingName ? 'Saving...' : 'Save Name'}
-                        </PrimaryButton>
                     </Box>
-                </Box>
-            </GlassPanel>
+                </GlassPanel>
+            </Box>
 
-            {/* 2. SUBJECT & FOLDER MANAGER */}
+            {/* 2. SUBJECTS (Apple HIG Grouped List with MUI Chips) */}
             <SubjectManager uid={uid} />
 
-            {/* 3. APPEARANCE */}
-            <GlassPanel sx={styles.panel}>
-                <Typography sx={styles.sectionLabel}>Appearance</Typography>
+            {/* 3. APPEARANCE (Apple HIG Grouped Inset List) */}
+            <Box>
+                <Typography sx={styles.sectionCaption}>Appearance</Typography>
+                <GlassPanel sx={styles.groupPanel}>
+                    <Box sx={{ px: '16px', py: '12px' }}>
+                        <ToggleButtonGroup
+                            exclusive
+                            value={activePreset}
+                            onChange={(_, value) => {
+                                if (value) applyPreset(value);
+                            }}
+                            aria-label="Theme preset"
+                            sx={styles.segmentedGroup}
+                        >
+                            <ToggleButton value="dark">Dark</ToggleButton>
+                            <ToggleButton value="light">Light</ToggleButton>
+                            <ToggleButton value="auto" disabled={!bgImage}>
+                                Auto
+                            </ToggleButton>
+                        </ToggleButtonGroup>
+                    </Box>
 
-                <Stack spacing={1.5}>
-                    <Box sx={styles.rowBox}>
-                        <Typography sx={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                            Accent Color
-                        </Typography>
+                    <Divider sx={styles.rowDivider} />
+
+                    <Box sx={styles.row}>
+                        <Typography sx={styles.rowLabel}>Accent Color</Typography>
                         <Box sx={{ ...styles.colorSwatchWrap, backgroundColor: theme.primary }}>
                             <input
                                 type="color"
@@ -280,10 +432,10 @@ export default function SettingsTab({ uid }) {
                         </Box>
                     </Box>
 
-                    <Box sx={styles.rowBox}>
-                        <Typography sx={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                            Background
-                        </Typography>
+                    <Divider sx={styles.rowDivider} />
+
+                    <Box sx={styles.row}>
+                        <Typography sx={styles.rowLabel}>Background</Typography>
                         <Box sx={{ ...styles.colorSwatchWrap, backgroundColor: theme.bg }}>
                             <input
                                 type="color"
@@ -295,10 +447,10 @@ export default function SettingsTab({ uid }) {
                         </Box>
                     </Box>
 
-                    <Box sx={styles.rowBox}>
-                        <Typography sx={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                            Text Color
-                        </Typography>
+                    <Divider sx={styles.rowDivider} />
+
+                    <Box sx={styles.row}>
+                        <Typography sx={styles.rowLabel}>Text Color</Typography>
                         <Box sx={{ ...styles.colorSwatchWrap, backgroundColor: theme.text }}>
                             <input
                                 type="color"
@@ -309,55 +461,142 @@ export default function SettingsTab({ uid }) {
                             />
                         </Box>
                     </Box>
-                </Stack>
 
-                <Box sx={{ display: 'flex', gap: 'var(--pad-sm)', flexWrap: 'wrap' }}>
-                    <SecondaryButton onClick={() => applyPreset('dark')}>
-                        Default Dark
-                    </SecondaryButton>
-                    <SecondaryButton onClick={() => applyPreset('light')}>
-                        Clean Light
-                    </SecondaryButton>
-                    <SecondaryButton onClick={() => applyPreset('hacker')}>
-                        Terminal
-                    </SecondaryButton>
-                </Box>
+                    <Divider sx={styles.rowDivider} />
 
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <PrimaryButton
-                        onClick={handleSaveTheme}
-                        disabled={isSavingTheme}
-                        sx={{ px: 4 }}
-                    >
-                        {isSavingTheme ? 'Saving...' : 'Save Theme'}
-                    </PrimaryButton>
-                </Box>
-            </GlassPanel>
+                    <Box sx={styles.row}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                            {bgImage && (
+                                <Box
+                                    sx={{
+                                        width: '32px',
+                                        height: '32px',
+                                        borderRadius: '8px',
+                                        backgroundImage: `url(${bgImage})`,
+                                        backgroundSize: 'cover',
+                                        backgroundPosition: 'center',
+                                        border: '1px solid var(--color-glass-border)',
+                                        flexShrink: 0,
+                                    }}
+                                />
+                            )}
+                            <Typography sx={styles.rowLabel}>Wallpaper</Typography>
+                        </Box>
 
-            {/* 4. PREFERENCES */}
-            <GlassPanel sx={styles.panel}>
-                <Typography sx={styles.sectionLabel}>Preferences</Typography>
+                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                onChange={handleWallpaperChange}
+                                style={{ display: 'none' }}
+                            />
+                            <Button
+                                size="small"
+                                variant="text"
+                                onClick={() => fileInputRef.current?.click()}
+                                sx={{
+                                    color: 'var(--color-primary)',
+                                    fontWeight: 700,
+                                    textTransform: 'none',
+                                    minWidth: 0,
+                                }}
+                            >
+                                {bgImage ? 'Change' : 'Choose'}
+                            </Button>
+                            {bgImage && (
+                                <Button
+                                    size="small"
+                                    variant="text"
+                                    onClick={removeBgImage}
+                                    sx={{
+                                        color: 'var(--color-danger)',
+                                        fontWeight: 700,
+                                        textTransform: 'none',
+                                        minWidth: 0,
+                                    }}
+                                >
+                                    Clear
+                                </Button>
+                            )}
+                        </Stack>
+                    </Box>
 
-                <Stack spacing={1.5}>
-                    <Box sx={styles.rowBox}>
+                    {bgImage && (
+                        <>
+                            <Divider sx={styles.rowDivider} />
+                            <Box sx={{ px: '16px', py: '12px' }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                                    <Typography sx={styles.rowLabel}>Frost Blur</Typography>
+                                    <Typography sx={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--color-text-muted)' }}>
+                                        {frostValue}px
+                                    </Typography>
+                                </Box>
+                                <Slider
+                                    aria-label="Background frost blur"
+                                    min={0}
+                                    max={36}
+                                    step={1}
+                                    value={frostValue}
+                                    onChange={(_, val) => previewFrost(val)}
+                                    sx={{
+                                        color: 'var(--color-primary)',
+                                        py: 1,
+                                        '& .MuiSlider-thumb': {
+                                            backgroundColor: 'var(--color-text)',
+                                            width: 20,
+                                            height: 20,
+                                        },
+                                        '& .MuiSlider-rail': {
+                                            opacity: 0.25,
+                                            backgroundColor: 'var(--glass-ink)',
+                                        },
+                                    }}
+                                />
+                            </Box>
+                        </>
+                    )}
+
+                    <Divider sx={styles.rowDivider} />
+
+                    <Box sx={{ px: '16px', py: '12px', display: 'flex', justifyContent: 'flex-end' }}>
+                        <PrimaryButton
+                            size="small"
+                            onClick={handleSaveTheme}
+                            disabled={isSavingTheme}
+                            sx={{ px: 3 }}
+                        >
+                            {isSavingTheme ? 'Saving...' : 'Save Theme'}
+                        </PrimaryButton>
+                    </Box>
+                </GlassPanel>
+            </Box>
+
+            {/* 4. PREFERENCES (Apple HIG Grouped Inset List) */}
+            <Box>
+                <Typography sx={styles.sectionCaption}>Preferences</Typography>
+                <GlassPanel sx={styles.groupPanel}>
+                    <Box sx={styles.row}>
                         <Toggle
                             label="Touch Paws"
-                            description="Show playful paw prints on tap interactions"
+                            description="Playful paw prints on tap"
                             checked={profile.preferences.touchPaws}
-                            onChange={(next) => handlePreferenceToggle('touchPaws', next, 'Touch Paws')}
+                            onChange={(next) => handlePreferenceToggle('touchPaws', next)}
                         />
                     </Box>
 
-                    <Box sx={styles.rowBox}>
+                    <Divider sx={styles.rowDivider} />
+
+                    <Box sx={styles.row}>
                         <Toggle
                             label="Global Swipe"
-                            description="Enable swipe gestures to navigate between tabs"
+                            description="Swipe between tabs on touch devices"
                             checked={profile.preferences.globalSwipe}
-                            onChange={(next) => handlePreferenceToggle('globalSwipe', next, 'Global Swipe')}
+                            onChange={(next) => handlePreferenceToggle('globalSwipe', next)}
                         />
                     </Box>
-                </Stack>
-            </GlassPanel>
+                </GlassPanel>
+            </Box>
         </Box>
     );
 }

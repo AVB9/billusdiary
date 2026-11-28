@@ -1,74 +1,76 @@
 // src/tabs/settings/SubjectManager.jsx
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import GlassPanel from '@ui/GlassPanel';
 import GlassInput from '@ui/GlassInput';
 import Pill from '@ui/Pill';
 import PillTray from '@ui/PillTray';
-import SubjectTray from '@ui/SubjectTray';
-import { PrimaryButton, SecondaryButton } from '@ui/Button';
+import { SecondaryButton } from '@ui/Button';
 import { useToast } from '@ui/Toast';
 import SystemModal from '@modals/SystemModal';
 import { DEFAULT_FOLDER_ID, SUBJECT_COLOR_PALETTE } from '@services/userdb';
 import { useSubjects } from '@/hooks/useSubjects';
+import { sanitizeName } from '@/utils/sanitize';
 
-const cardStyles = {
-    panel: {
-        p: 'var(--pad-lg)',
+const styles = {
+    sectionHeaderRow: {
         display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--pad-md)',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        px: '14px',
+        mb: '6px',
     },
-    sectionLabel: {
+    sectionCaption: {
         color: 'var(--color-text-muted)',
         textTransform: 'uppercase',
-        letterSpacing: '1px',
-        fontSize: '0.75rem',
-        fontWeight: 800,
+        letterSpacing: '0.8px',
+        fontSize: '0.72rem',
+        fontWeight: 700,
     },
-    folderCard: {
-        p: 'var(--pad-md)',
-        borderRadius: 'var(--rad-md)',
-        backgroundColor: 'var(--color-glass-bg)',
-        border: '1px solid var(--color-glass-border)',
+    groupPanel: {
+        p: 0,
+        overflow: 'hidden',
+        borderRadius: 'var(--rad-lg)',
+    },
+    folderRow: {
+        px: '16px',
+        py: '13px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 'var(--pad-sm)',
+        gap: '10px',
     },
-    subjectRow: {
+    folderHeader: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 'var(--pad-sm)',
-        px: 'var(--pad-md)',
-        py: '10px',
-        borderRadius: 'var(--rad-sm)',
-        backgroundColor: 'var(--color-glass-tint)',
-        border: '1px solid var(--color-glass-border)',
+        gap: '8px',
+        minHeight: '28px',
     },
-    deleteBtn: {
-        width: '28px',
-        height: '28px',
-        borderRadius: 'var(--rad-circle)',
-        border: '1px solid var(--color-danger-border)',
-        backgroundColor: 'var(--color-danger-bg)',
-        color: 'var(--color-danger)',
-        display: 'flex',
+    folderTitleBtn: {
+        display: 'inline-flex',
         alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: '1rem',
+        gap: '6px',
+        background: 'none',
+        border: 'none',
+        padding: 0,
+        margin: 0,
+        color: 'var(--color-text)',
+        fontFamily: 'inherit',
+        fontSize: '0.92rem',
         fontWeight: 700,
-        lineHeight: 1,
         cursor: 'pointer',
-        flexShrink: 0,
-        transition: 'var(--trans-fast)',
-        '&:active': { transform: 'scale(0.92)' },
+        textAlign: 'left',
+        minWidth: 0,
     },
     colorSwatchWrap: {
-        width: '36px',
-        height: '36px',
+        width: '32px',
+        height: '32px',
         borderRadius: 'var(--rad-circle)',
         border: '2px solid var(--color-glass-border)',
         position: 'relative',
@@ -102,9 +104,7 @@ export default function SubjectManager({ uid }) {
     } = useSubjects(uid);
     const { showToast } = useToast();
 
-    const [previewSubjectId, setPreviewSubjectId] = useState(null);
-
-    // Folder Modal: { mode: 'create' | 'rename', folderId?, name }
+    // Folder Modal: { mode: 'create' | 'rename', folderId?, name, subjectCount? }
     const [folderModal, setFolderModal] = useState(null);
     // Subject Modal: { mode: 'add' | 'edit', folderId, targetFolderId, subjectId?, name, color }
     const [subjectModal, setSubjectModal] = useState(null);
@@ -115,27 +115,34 @@ export default function SubjectManager({ uid }) {
         setFolderModal({ mode: 'create', name: '' });
     };
 
-    const openRenameFolder = (folder) => {
-        setFolderModal({ mode: 'rename', folderId: folder.id, name: folder.name });
+    const openEditFolder = (folder) => {
+        setFolderModal({
+            mode: 'rename',
+            folderId: folder.id,
+            name: folder.name,
+            subjectCount: folder.subjects?.length || 0,
+        });
     };
 
-    const handleConfirmFolder = async () => {
+    const handleConfirmFolder = () => {
         if (!folderModal) return;
-        const result =
-            folderModal.mode === 'create'
-                ? await createFolder(folderModal.name)
-                : await renameFolder(folderModal.folderId, folderModal.name);
-
-        if (!result.ok) {
-            showToast(result.error, 'error');
+        const cleaned = sanitizeName(folderModal.name);
+        if (!cleaned) {
+            showToast('Folder name cannot be empty', 'error');
             return;
         }
 
-        showToast(
-            folderModal.mode === 'create' ? 'Folder created' : 'Folder renamed',
-            'success'
-        );
+        const payload = { ...folderModal, name: cleaned };
         setFolderModal(null);
+
+        const op =
+            payload.mode === 'create'
+                ? createFolder(payload.name)
+                : renameFolder(payload.folderId, payload.name);
+
+        op.then((result) => {
+            if (!result.ok) showToast(result.error, 'error');
+        });
     };
 
     const openAddSubject = (folderId = DEFAULT_FOLDER_ID) => {
@@ -159,48 +166,51 @@ export default function SubjectManager({ uid }) {
         });
     };
 
-    const handleConfirmSubject = async () => {
+    const handleConfirmSubject = () => {
         if (!subjectModal) return;
-        const result =
-            subjectModal.mode === 'add'
-                ? await addSubject(subjectModal.targetFolderId, {
-                      name: subjectModal.name,
-                      color: subjectModal.color,
-                  })
-                : await updateSubject(subjectModal.folderId, subjectModal.subjectId, {
-                      name: subjectModal.name,
-                      color: subjectModal.color,
-                      targetFolderId: subjectModal.targetFolderId,
-                  });
-
-        if (!result.ok) {
-            showToast(result.error, 'error');
+        const cleaned = sanitizeName(subjectModal.name);
+        if (!cleaned) {
+            showToast('Subject name cannot be empty', 'error');
             return;
         }
 
-        showToast(
-            subjectModal.mode === 'add' ? 'Subject added' : 'Subject updated',
-            'success'
-        );
+        const payload = { ...subjectModal, name: cleaned };
         setSubjectModal(null);
+
+        const op =
+            payload.mode === 'add'
+                ? addSubject(payload.targetFolderId, {
+                      name: payload.name,
+                      color: payload.color,
+                  })
+                : updateSubject(payload.folderId, payload.subjectId, {
+                      name: payload.name,
+                      color: payload.color,
+                      targetFolderId: payload.targetFolderId,
+                  });
+
+        op.then((result) => {
+            if (!result.ok) showToast(result.error, 'error');
+        });
     };
 
-    const requestDeleteFolder = (folder) => {
-        const count = folder.subjects?.length || 0;
+    const requestDeleteFolder = (folderId, name, count = 0) => {
         const subtitle =
             count > 0
-                ? `Delete "${folder.name}" and its ${count} ${count === 1 ? 'subject' : 'subjects'}?`
-                : `Delete the "${folder.name}" folder?`;
+                ? `Delete "${name}" and its ${count} ${count === 1 ? 'subject' : 'subjects'}?`
+                : `Delete the "${name}" folder?`;
 
+        setFolderModal(null);
         setDeleteModal({
             kind: 'folder',
-            folderId: folder.id,
+            folderId,
             title: 'Delete Folder',
             subtitle,
         });
     };
 
     const requestDeleteSubject = (folderId, subject) => {
+        setSubjectModal(null);
         setDeleteModal({
             kind: 'subject',
             folderId,
@@ -210,270 +220,215 @@ export default function SubjectManager({ uid }) {
         });
     };
 
-    const handleConfirmDelete = async () => {
+    const handleConfirmDelete = () => {
         if (!deleteModal) return;
-        const result =
-            deleteModal.kind === 'folder'
-                ? await deleteFolder(deleteModal.folderId)
-                : await deleteSubject(deleteModal.folderId, deleteModal.subjectId);
-
-        if (!result.ok) {
-            showToast(result.error, 'error');
-            return;
-        }
-
-        if (deleteModal.kind === 'subject' && previewSubjectId === deleteModal.subjectId) {
-            setPreviewSubjectId(null);
-        }
-
-        showToast(
-            deleteModal.kind === 'folder' ? 'Folder deleted' : 'Subject deleted',
-            'success'
-        );
+        const payload = { ...deleteModal };
         setDeleteModal(null);
-        setSubjectModal(null);
+
+        const op =
+            payload.kind === 'folder'
+                ? deleteFolder(payload.folderId)
+                : deleteSubject(payload.folderId, payload.subjectId);
+
+        op.then((result) => {
+            if (!result.ok) showToast(result.error, 'error');
+        });
     };
 
     return (
-        <GlassPanel sx={cardStyles.panel}>
-            <Box
-                sx={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: 'var(--pad-sm)',
-                }}
-            >
-                <Typography sx={cardStyles.sectionLabel}>
-                    Subjects &amp; Folders
-                </Typography>
-                <Stack direction="row" spacing={1}>
-                    <SecondaryButton
-                        size="small"
-                        onClick={openCreateFolder}
-                        sx={{ fontSize: '0.75rem', px: 1.5 }}
-                    >
-                        + Folder
-                    </SecondaryButton>
-                    <PrimaryButton
-                        size="small"
-                        onClick={() => openAddSubject(DEFAULT_FOLDER_ID)}
-                        sx={{ fontSize: '0.75rem', px: 1.5 }}
-                    >
-                        + Subject
-                    </PrimaryButton>
-                </Stack>
-            </Box>
-
-            {/* Hierarchical SubjectTray preview */}
-            <Box
-                sx={{
-                    p: 'var(--pad-sm)',
-                    borderRadius: 'var(--rad-md)',
-                    backgroundColor: 'var(--color-glass-tint)',
-                    border: '1px solid var(--color-glass-border)',
-                }}
-            >
-                <Typography
+        <Box>
+            <Box sx={styles.sectionHeaderRow}>
+                <Typography sx={styles.sectionCaption}>Subjects</Typography>
+                <Button
+                    size="small"
+                    variant="text"
+                    onClick={openCreateFolder}
                     sx={{
-                        fontSize: '0.7rem',
-                        color: 'var(--color-text-muted)',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.8px',
-                        textAlign: 'center',
-                        mb: 0.5,
+                        color: 'var(--color-primary)',
+                        fontWeight: 700,
+                        fontSize: '0.78rem',
+                        textTransform: 'none',
+                        minWidth: 0,
+                        px: 1,
+                        py: 0.25,
                     }}
                 >
-                    Selector Preview (tap folders to browse)
-                </Typography>
-                <SubjectTray
-                    groups={groups}
-                    selectedSubjectId={previewSubjectId}
-                    onSelectSubject={(id) => setPreviewSubjectId(id)}
-                    layout="brick"
-                />
+                    + New Folder
+                </Button>
             </Box>
 
-            {loading ? (
-                <Typography
-                    sx={{
-                        fontSize: '0.85rem',
-                        color: 'var(--color-text-muted)',
-                        textAlign: 'center',
-                        py: 2,
-                    }}
-                >
-                    Loading subjects...
-                </Typography>
-            ) : (
-                <Stack spacing={1.5}>
-                    {groups.map((folder) => {
+            <GlassPanel sx={styles.groupPanel}>
+                {loading ? (
+                    <Typography
+                        sx={{
+                            fontSize: '0.84rem',
+                            color: 'var(--color-text-muted)',
+                            textAlign: 'center',
+                            py: 2.5,
+                        }}
+                    >
+                        Loading subjects...
+                    </Typography>
+                ) : (
+                    groups.map((folder, idx) => {
                         const subjects = folder.subjects || [];
                         return (
-                            <Box key={folder.id} sx={cardStyles.folderCard}>
-                                <Box
-                                    sx={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 'var(--pad-sm)',
-                                        flexWrap: 'wrap',
-                                    }}
-                                >
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Typography
-                                            sx={{
-                                                fontWeight: 800,
-                                                fontSize: '0.95rem',
-                                                color: 'var(--color-text)',
-                                            }}
-                                        >
-                                            {folder.name}
-                                        </Typography>
-                                        {!folder.isDeletable && (
-                                            <Box
-                                                component="span"
-                                                sx={{
-                                                    fontSize: '0.65rem',
-                                                    fontWeight: 700,
-                                                    textTransform: 'uppercase',
-                                                    letterSpacing: '0.6px',
-                                                    px: 1,
-                                                    py: '2px',
-                                                    borderRadius: 'var(--rad-pill)',
-                                                    backgroundColor: 'var(--color-glass-bg)',
-                                                    border: '1px solid var(--color-glass-border)',
-                                                    color: 'var(--color-text-muted)',
-                                                }}
-                                            >
-                                                Default
-                                            </Box>
-                                        )}
-                                    </Box>
-
-                                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                                        <SecondaryButton
-                                            size="small"
-                                            onClick={() => openAddSubject(folder.id)}
-                                            sx={{ fontSize: '0.7rem', px: 1.25, py: 0.4, minWidth: 0 }}
-                                        >
-                                            + Add
-                                        </SecondaryButton>
-                                        {folder.isDeletable && (
-                                            <>
-                                                <SecondaryButton
-                                                    size="small"
-                                                    onClick={() => openRenameFolder(folder)}
-                                                    sx={{ fontSize: '0.7rem', px: 1.25, py: 0.4, minWidth: 0 }}
-                                                >
-                                                    Rename
-                                                </SecondaryButton>
-                                                <Box
-                                                    component="button"
-                                                    type="button"
-                                                    aria-label={`Delete ${folder.name} folder`}
-                                                    onClick={() => requestDeleteFolder(folder)}
-                                                    sx={cardStyles.deleteBtn}
-                                                >
-                                                    ×
-                                                </Box>
-                                            </>
-                                        )}
-                                    </Stack>
-                                </Box>
-
-                                {subjects.length === 0 ? (
-                                    <Typography
+                            <Fragment key={folder.id}>
+                                {idx > 0 && (
+                                    <Divider
                                         sx={{
-                                            fontSize: '0.8rem',
-                                            color: 'var(--color-text-muted)',
-                                            fontStyle: 'italic',
+                                            ml: '16px',
+                                            borderColor: 'var(--color-glass-border)',
                                         }}
-                                    >
-                                        No subjects in this folder yet.
-                                    </Typography>
-                                ) : (
-                                    <Stack spacing={1}>
-                                        {subjects.map((subject) => (
-                                            <Box key={subject.id} sx={cardStyles.subjectRow}>
+                                    />
+                                )}
+                                <Box sx={styles.folderRow}>
+                                    <Box sx={styles.folderHeader}>
+                                        {folder.isDeletable ? (
+                                            <Box
+                                                component="button"
+                                                type="button"
+                                                onClick={() => openEditFolder(folder)}
+                                                sx={styles.folderTitleBtn}
+                                                title="Tap to rename or delete folder"
+                                            >
                                                 <Box
+                                                    component="span"
                                                     sx={{
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: 'var(--pad-sm)',
-                                                        minWidth: 0,
-                                                        flex: 1,
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap',
                                                     }}
                                                 >
-                                                    <Box
-                                                        component="span"
-                                                        sx={{
-                                                            width: '12px',
-                                                            height: '12px',
-                                                            borderRadius: 'var(--rad-circle)',
-                                                            backgroundColor: subject.color,
-                                                            boxShadow: 'var(--shadow-sm)',
-                                                            flexShrink: 0,
-                                                        }}
-                                                    />
-                                                    <Typography
-                                                        sx={{
-                                                            fontSize: '0.9rem',
-                                                            fontWeight: 700,
-                                                            color: 'var(--color-text)',
-                                                            overflow: 'hidden',
-                                                            textOverflow: 'ellipsis',
-                                                            whiteSpace: 'nowrap',
-                                                        }}
-                                                    >
-                                                        {subject.name}
-                                                    </Typography>
+                                                    {folder.name}
                                                 </Box>
-
-                                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                                                    <SecondaryButton
-                                                        size="small"
-                                                        onClick={() => openEditSubject(folder.id, subject)}
-                                                        sx={{
-                                                            fontSize: '0.7rem',
-                                                            px: 1.25,
-                                                            py: 0.35,
-                                                            minWidth: 0,
-                                                        }}
-                                                    >
-                                                        Edit
-                                                    </SecondaryButton>
-                                                    <Box
-                                                        component="button"
-                                                        type="button"
-                                                        aria-label={`Delete ${subject.name}`}
-                                                        onClick={() =>
-                                                            requestDeleteSubject(folder.id, subject)
-                                                        }
-                                                        sx={cardStyles.deleteBtn}
-                                                    >
-                                                        ×
-                                                    </Box>
-                                                </Stack>
+                                                <Box
+                                                    component="span"
+                                                    sx={{
+                                                        fontSize: '0.9rem',
+                                                        color: 'var(--color-text-muted)',
+                                                        lineHeight: 1,
+                                                    }}
+                                                >
+                                                    ›
+                                                </Box>
                                             </Box>
-                                        ))}
-                                    </Stack>
-                                )}
-                            </Box>
-                        );
-                    })}
-                </Stack>
-            )}
+                                        ) : (
+                                            <Typography
+                                                sx={{
+                                                    fontSize: '0.92rem',
+                                                    fontWeight: 700,
+                                                    color: 'var(--color-text)',
+                                                }}
+                                            >
+                                                {folder.name}
+                                            </Typography>
+                                        )}
 
-            {/* Folder Create / Rename Modal */}
+                                        <IconButton
+                                            size="small"
+                                            aria-label={`Add subject to ${folder.name}`}
+                                            onClick={() => openAddSubject(folder.id)}
+                                            sx={{
+                                                width: '28px',
+                                                height: '28px',
+                                                color: 'var(--color-primary)',
+                                                backgroundColor: 'var(--color-glass-bg)',
+                                                fontSize: '1.1rem',
+                                                fontWeight: 700,
+                                                '&:hover': {
+                                                    backgroundColor: 'var(--color-glass-white)',
+                                                },
+                                            }}
+                                        >
+                                            +
+                                        </IconButton>
+                                    </Box>
+
+                                    {subjects.length === 0 ? (
+                                        <Typography
+                                            sx={{
+                                                fontSize: '0.78rem',
+                                                color: 'var(--color-text-muted)',
+                                            }}
+                                        >
+                                            Tap + to add a subject
+                                        </Typography>
+                                    ) : (
+                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                                            {subjects.map((subject) => (
+                                                <Chip
+                                                    key={subject.id}
+                                                    label={subject.name}
+                                                    onClick={() =>
+                                                        openEditSubject(folder.id, subject)
+                                                    }
+                                                    sx={{
+                                                        height: '32px',
+                                                        borderRadius: 'var(--rad-pill)',
+                                                        backgroundColor: `color-mix(in srgb, ${subject.color} 18%, var(--color-glass-bg))`,
+                                                        border: `1px solid color-mix(in srgb, ${subject.color} 42%, var(--color-glass-border))`,
+                                                        color: 'var(--color-text)',
+                                                        fontWeight: 600,
+                                                        fontSize: '0.82rem',
+                                                        '& .MuiChip-label': {
+                                                            px: '12px',
+                                                        },
+                                                        '&:hover': {
+                                                            backgroundColor: `color-mix(in srgb, ${subject.color} 26%, var(--color-glass-bg))`,
+                                                        },
+                                                    }}
+                                                />
+                                            ))}
+                                        </Box>
+                                    )}
+                                </Box>
+                            </Fragment>
+                        );
+                    })
+                )}
+            </GlassPanel>
+
+            <Typography
+                sx={{
+                    fontSize: '0.72rem',
+                    color: 'var(--color-text-muted)',
+                    px: '14px',
+                    mt: '6px',
+                }}
+            >
+                Tap a subject chip to edit or delete. Tap custom folder names to rename.
+            </Typography>
+
+            {/* Folder Create / Edit Modal */}
             <SystemModal
                 isOpen={Boolean(folderModal)}
                 onClose={() => setFolderModal(null)}
                 onConfirm={handleConfirmFolder}
-                title={folderModal?.mode === 'create' ? 'New Folder' : 'Rename Folder'}
-                subtitle="Group related subjects cleanly inside folders."
+                title={folderModal?.mode === 'create' ? 'New Folder' : 'Edit Folder'}
+                subtitle="Group related subjects together."
                 confirmText={folderModal?.mode === 'create' ? 'Create' : 'Save'}
+                customLeftAction={
+                    folderModal?.mode === 'rename' ? (
+                        <SecondaryButton
+                            size="small"
+                            onClick={() =>
+                                requestDeleteFolder(
+                                    folderModal.folderId,
+                                    folderModal.name,
+                                    folderModal.subjectCount
+                                )
+                            }
+                            sx={{
+                                color: 'var(--color-danger)',
+                                backgroundColor: 'var(--color-danger-bg)',
+                                border: '1px solid var(--color-danger-border)',
+                            }}
+                        >
+                            Delete
+                        </SecondaryButton>
+                    ) : null
+                }
             >
                 <GlassInput
                     autoFocus
@@ -535,7 +490,7 @@ export default function SubjectManager({ uid }) {
                     />
 
                     <Box>
-                        <Typography sx={{ ...cardStyles.sectionLabel, mb: 1, textAlign: 'center' }}>
+                        <Typography sx={{ ...styles.sectionCaption, mb: 1, textAlign: 'center' }}>
                             Color
                         </Typography>
                         <Box
@@ -578,7 +533,7 @@ export default function SubjectManager({ uid }) {
 
                             <Box
                                 sx={{
-                                    ...cardStyles.colorSwatchWrap,
+                                    ...styles.colorSwatchWrap,
                                     backgroundColor: subjectModal?.color || SUBJECT_COLOR_PALETTE[0],
                                 }}
                                 title="Custom color"
@@ -593,7 +548,7 @@ export default function SubjectManager({ uid }) {
                                             color: e.target.value,
                                         }))
                                     }
-                                    style={cardStyles.hiddenColorInput}
+                                    style={styles.hiddenColorInput}
                                 />
                             </Box>
                         </Box>
@@ -601,7 +556,7 @@ export default function SubjectManager({ uid }) {
 
                     {groups.length > 1 && (
                         <Box>
-                            <Typography sx={{ ...cardStyles.sectionLabel, mb: 0.5, textAlign: 'center' }}>
+                            <Typography sx={{ ...styles.sectionCaption, mb: 0.5, textAlign: 'center' }}>
                                 Folder
                             </Typography>
                             <PillTray layout="brick">
@@ -643,6 +598,6 @@ export default function SubjectManager({ uid }) {
                     This action cannot be undone.
                 </Typography>
             </SystemModal>
-        </GlassPanel>
+        </Box>
     );
 }

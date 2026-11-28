@@ -1,10 +1,67 @@
 // src/components/ui/Toggle.jsx
 import { useId } from 'react';
 import Box from '@mui/material/Box';
+import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
+import { styled } from '@mui/material/styles';
 
 /**
- * Token-driven glassmorphic switch built strictly on designsys.css variables.
+ * Apple HIG-proportioned MUI Switch themed strictly with designsys.css tokens.
+ * Thumb uses --color-text (never --color-bg); active track uses --color-primary.
+ */
+const IOSSwitch = styled(Switch)(() => ({
+    width: 48,
+    height: 28,
+    padding: 0,
+    flexShrink: 0,
+    '& .MuiSwitch-switchBase': {
+        padding: 0,
+        margin: 2,
+        transitionDuration: '240ms',
+        '&.Mui-checked': {
+            transform: 'translateX(20px)',
+            color: 'var(--color-text)',
+            '& .MuiSwitch-thumb': {
+                transform: 'scale(1)',
+                opacity: 1,
+            },
+            '& + .MuiSwitch-track': {
+                backgroundColor: 'var(--color-primary)',
+                opacity: 1,
+                border: '1px solid var(--color-primary)',
+            },
+            '&.Mui-disabled + .MuiSwitch-track': {
+                opacity: 0.45,
+            },
+        },
+        '&.Mui-focusVisible .MuiSwitch-thumb': {
+            boxShadow: 'var(--shadow-inset)',
+        },
+        '&.Mui-disabled .MuiSwitch-thumb': {
+            opacity: 0.5,
+        },
+    },
+    '& .MuiSwitch-thumb': {
+        boxSizing: 'border-box',
+        width: 24,
+        height: 24,
+        backgroundColor: 'var(--color-text)',
+        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.28)',
+        transform: 'scale(0.76)',
+        opacity: 0.85,
+        transition: 'transform 220ms cubic-bezier(0.4, 0, 0.2, 1), opacity 220ms ease',
+    },
+    '& .MuiSwitch-track': {
+        borderRadius: 14,
+        backgroundColor: 'var(--color-glass-white)',
+        border: '1px solid var(--color-glass-border)',
+        opacity: 1,
+        transition: 'background-color 240ms ease, border-color 240ms ease',
+    },
+}));
+
+/**
+ * Reusable iOS-style switch built on MUI Switch.
  * Calls onChange(nextChecked, event).
  */
 export default function Toggle({
@@ -24,88 +81,18 @@ export default function Toggle({
         onChange?.(event.target.checked, event);
     };
 
-    const switchControl = (
-        <Box
-            component="span"
-            sx={{
-                position: 'relative',
-                display: 'inline-flex',
-                alignItems: 'center',
-                width: '50px',
-                height: '28px',
-                flexShrink: 0,
-                borderRadius: 'var(--rad-pill)',
-                cursor: disabled ? 'not-allowed' : 'pointer',
-                opacity: disabled ? 0.5 : 1,
-                '&:active .toggle-track': disabled ? undefined : { transform: 'scale(0.95)' },
-            }}
-        >
-            <Box
-                component="input"
-                id={inputId}
-                type="checkbox"
-                role="switch"
-                aria-checked={checked}
-                checked={checked}
-                disabled={disabled}
-                onChange={handleChange}
-                sx={{
-                    position: 'absolute',
-                    inset: 0,
-                    width: '100%',
-                    height: '100%',
-                    margin: 0,
-                    opacity: 0,
-                    cursor: disabled ? 'not-allowed' : 'pointer',
-                    zIndex: 2,
-                    '&:focus-visible + .toggle-track': {
-                        boxShadow: 'var(--shadow-inset)',
-                    },
-                }}
-            />
-            <Box
-                component="span"
-                className="toggle-track"
-                sx={{
-                    position: 'relative',
-                    width: '100%',
-                    height: '100%',
-                    borderRadius: 'var(--rad-pill)',
-                    backgroundColor: checked ? 'var(--color-primary)' : 'var(--color-glass-bg)',
-                    border: checked
-                        ? '1px solid var(--color-primary)'
-                        : '1px solid var(--color-glass-border)',
-                    backdropFilter: 'var(--blur-glass)',
-                    WebkitBackdropFilter: 'var(--blur-glass)',
-                    boxShadow: checked ? 'var(--shadow-sm)' : 'none',
-                    transition: 'var(--trans-smooth)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    boxSizing: 'border-box',
-                }}
-            >
-                <Box
-                    component="span"
-                    sx={{
-                        width: '20px',
-                        height: '20px',
-                        borderRadius: 'var(--rad-circle)',
-                        backgroundColor: checked ? 'var(--color-bg)' : 'var(--color-text-muted)',
-                        boxShadow: 'var(--shadow-sm)',
-                        transform: checked ? 'translateX(24px)' : 'translateX(3px)',
-                        transition: 'var(--trans-smooth)',
-                    }}
-                />
-            </Box>
-        </Box>
+    const switchEl = (
+        <IOSSwitch
+            id={inputId}
+            checked={checked}
+            disabled={disabled}
+            onChange={handleChange}
+            slotProps={{ input: { 'aria-label': label || 'Toggle switch' } }}
+        />
     );
 
     if (!label && !description) {
-        return (
-            <Box component="label" htmlFor={inputId} sx={{ display: 'inline-flex', ...sx }}>
-                {switchControl}
-            </Box>
-        );
+        return switchEl;
     }
 
     return (
@@ -116,19 +103,19 @@ export default function Toggle({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 'var(--pad-md)',
+                gap: '14px',
                 width: '100%',
                 cursor: disabled ? 'not-allowed' : 'pointer',
                 userSelect: 'none',
                 ...sx,
             }}
         >
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1, minWidth: 0 }}>
                 {label && (
                     <Typography
                         sx={{
-                            fontWeight: 700,
-                            fontSize: '0.95rem',
+                            fontWeight: 600,
+                            fontSize: '0.94rem',
                             color: 'var(--color-text)',
                             lineHeight: 1.3,
                         }}
@@ -139,7 +126,7 @@ export default function Toggle({
                 {description && (
                     <Typography
                         sx={{
-                            fontSize: '0.8rem',
+                            fontSize: '0.78rem',
                             color: 'var(--color-text-muted)',
                             lineHeight: 1.35,
                         }}
@@ -148,7 +135,7 @@ export default function Toggle({
                     </Typography>
                 )}
             </Box>
-            {switchControl}
+            {switchEl}
         </Box>
     );
 }

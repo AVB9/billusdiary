@@ -1,5 +1,5 @@
 // src/tabs/home/HomeTab.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Greetings from '@tabs/home/header/Greetings';
 import Grid from '@tabs/home/grid/Grid';
 import { getHomeLayout, saveHomeLayout } from './homedb'; // co-located, use relative
@@ -9,12 +9,25 @@ import '@tabs/home/hometab.css';
 const IS_TOUCH = typeof window !== 'undefined'
     && window.matchMedia('(pointer: coarse)').matches;
 
+const LOCAL_LAYOUT_KEY = `billu_home_layout_${IS_TOUCH ? 'mobile' : 'desktop'}`;
+
+const readLocalLayout = () => {
+    try {
+        const cached = JSON.parse(localStorage.getItem(LOCAL_LAYOUT_KEY));
+        return Array.isArray(cached) ? cached : [];
+    } catch {
+        return [];
+    }
+};
+
 export default function HomeTab({ uid }) {
 
     const [isEditMode,       setIsEditMode]       = useState(false);
-    const [isLoadingLayout,  setIsLoadingLayout]  = useState(true);
-    const [userLayout,       setUserLayout]       = useState([]);
+    const [loadedUid,        setLoadedUid]        = useState(null);
+    const [userLayout,       setUserLayout]       = useState(() => (uid ? [] : readLocalLayout()));
     const [backupLayout,     setBackupLayout]     = useState([]);
+
+    const isLoadingLayout = Boolean(uid) && loadedUid !== uid;
 
     // DevPanel telemetry: tracks which widget is currently tapped
     const [inspectedWidgetId, setInspectedWidgetId] = useState(null);
@@ -23,16 +36,21 @@ export default function HomeTab({ uid }) {
     ) || null;
 
     // =========================================================================
-    // 1. FIREBASE: Load layout on mount (runs once per uid)
+    // 1. FIREBASE: Load layout on mount (falls back to localStorage for local guest)
     // =========================================================================
     useEffect(() => {
-        if (!uid) return;
+        if (!uid) return undefined;
+        let cancelled = false;
         (async () => {
             // Passed IS_TOUCH to fetch the correct device layout
             const savedLayout = await getHomeLayout(uid, IS_TOUCH);
+            if (cancelled) return;
             setUserLayout(savedLayout);
-            setIsLoadingLayout(false);
+            setLoadedUid(uid);
         })();
+        return () => {
+            cancelled = true;
+        };
     }, [uid]);
 
     // =========================================================================
@@ -64,6 +82,15 @@ export default function HomeTab({ uid }) {
     const handleSave = async (finalLayout) => {
         setUserLayout(finalLayout);
         setIsEditMode(false);
+        if (!uid) {
+            try {
+                const localKey = `billu_home_layout_${IS_TOUCH ? 'mobile' : 'desktop'}`;
+                localStorage.setItem(localKey, JSON.stringify(finalLayout));
+            } catch {
+                // ignore storage quota errors
+            }
+            return;
+        }
         // Passed IS_TOUCH to save the layout to the correct device field
         await saveHomeLayout(uid, finalLayout, IS_TOUCH);
     };
