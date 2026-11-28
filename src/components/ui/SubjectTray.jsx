@@ -19,6 +19,7 @@ export default function SubjectTray({
     includeNonePill = false,
     noneLabel = 'None',
     emptyText = 'No subjects in folder',
+    preserveFocus = false,
 }) {
     const [activeFolderId, setActiveFolderId] = useState(null);
 
@@ -65,6 +66,7 @@ export default function SubjectTray({
                 <Pill
                     label="← Back"
                     isDashed
+                    preserveFocus={preserveFocus}
                     onClick={() => setActiveFolderId(null)}
                 />
                 {folderSubjects.length === 0 ? (
@@ -86,6 +88,7 @@ export default function SubjectTray({
                             label={subject.name}
                             isActive={selectedSubjectId === subject.id}
                             customColor={subject.color || 'var(--color-primary)'}
+                            preserveFocus={preserveFocus}
                             onClick={() => handleSubjectClick(subject)}
                         />
                     ))
@@ -106,6 +109,7 @@ export default function SubjectTray({
                 <Pill
                     label={noneLabel}
                     isActive={selectedSubjectId === null}
+                    preserveFocus={preserveFocus}
                     onClick={() => onSelectSubject?.(null, null)}
                 />
             )}
@@ -116,6 +120,7 @@ export default function SubjectTray({
                     label={subject.name}
                     isActive={selectedSubjectId === subject.id}
                     customColor={subject.color || 'var(--color-primary)'}
+                    preserveFocus={preserveFocus}
                     onClick={() => handleSubjectClick(subject)}
                 />
             ))}
@@ -131,6 +136,7 @@ export default function SubjectTray({
                         isDashed
                         isActive={Boolean(activeChild)}
                         customColor={activeChild?.color || 'var(--color-primary)'}
+                        preserveFocus={preserveFocus}
                         onClick={() => setActiveFolderId(folder.id)}
                     />
                 );

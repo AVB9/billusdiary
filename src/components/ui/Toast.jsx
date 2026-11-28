@@ -1,35 +1,24 @@
 // src/components/ui/Toast.jsx
 import { createContext, useCallback, useContext, useState } from 'react';
 import Box from '@mui/material/Box';
+import Fade from '@mui/material/Fade';
 import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
 const ToastContext = createContext(null);
 
-const VARIANT_STYLES = {
-    info: {
-        borderColor: 'var(--color-primary)',
-        dotColor: 'var(--color-primary)',
-    },
-    success: {
-        borderColor: 'var(--color-success-border)',
-        dotColor: 'var(--color-success)',
-    },
-    error: {
-        borderColor: 'var(--color-danger-border)',
-        dotColor: 'var(--color-danger)',
-    },
-    warning: {
-        borderColor: 'var(--color-wordle-present)',
-        dotColor: 'var(--color-wordle-present)',
-    },
+const ACCENT_BY_TYPE = {
+    info: 'var(--color-glass-border)',
+    success: 'var(--color-success-border)',
+    error: 'var(--color-danger-border)',
+    warning: 'var(--color-wordle-present)',
 };
 
 /**
- * Presentational glassmorphic toast built on MUI Snackbar using designsys.css tokens.
+ * Compact Apple HIG floating pill notification built on MUI Snackbar.
  */
-export function Toast({ open, message, type = 'info', duration = 2800, onDismiss }) {
-    const palette = VARIANT_STYLES[type] || VARIANT_STYLES.info;
+export function Toast({ open, message, type = 'info', duration = 1800, onDismiss }) {
+    const borderColor = ACCENT_BY_TYPE[type] || ACCENT_BY_TYPE.info;
 
     return (
         <Snackbar
@@ -40,49 +29,46 @@ export function Toast({ open, message, type = 'info', duration = 2800, onDismiss
                 onDismiss?.();
             }}
             anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-            sx={{ zIndex: 100000, mt: 1 }}
+            TransitionComponent={Fade}
+            sx={{
+                zIndex: 100000,
+                top: '14px !important',
+                pointerEvents: 'none',
+            }}
         >
             <Box
                 role="status"
                 aria-live="polite"
                 onClick={onDismiss}
                 sx={{
-                    width: 'calc(100vw - 32px)',
-                    maxWidth: '400px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 'var(--pad-sm)',
-                    padding: '12px var(--pad-lg)',
+                    pointerEvents: 'auto',
+                    width: 'fit-content',
+                    maxWidth: 'min(84vw, 300px)',
+                    px: '16px',
+                    py: '7px',
                     borderRadius: 'var(--rad-pill)',
                     background: 'color-mix(in srgb, var(--color-surface) 88%, transparent)',
                     backdropFilter: 'var(--blur-heavy)',
                     WebkitBackdropFilter: 'var(--blur-heavy)',
                     border: '1px solid',
-                    borderColor: palette.borderColor,
-                    boxShadow: 'var(--shadow-lg)',
+                    borderColor,
+                    boxShadow: 'var(--shadow-md)',
                     color: 'var(--color-text)',
                     cursor: 'pointer',
-                    boxSizing: 'border-box',
+                    userSelect: 'none',
                 }}
             >
-                <Box
-                    component="span"
-                    sx={{
-                        width: '8px',
-                        height: '8px',
-                        borderRadius: 'var(--rad-circle)',
-                        backgroundColor: palette.dotColor,
-                        flexShrink: 0,
-                    }}
-                />
                 <Typography
                     sx={{
-                        fontSize: '0.84rem',
+                        fontSize: '0.78rem',
                         fontWeight: 700,
+                        letterSpacing: '0.2px',
                         color: 'var(--color-text)',
                         textAlign: 'center',
-                        lineHeight: 1.35,
+                        lineHeight: 1.3,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
                     }}
                 >
                     {message}
@@ -93,14 +79,14 @@ export function Toast({ open, message, type = 'info', duration = 2800, onDismiss
 }
 
 /**
- * Provides global glassmorphic toast notifications via useToast().
+ * Provides global compact toast notifications via useToast().
  */
 export function ToastProvider({ children }) {
     const [toastState, setToastState] = useState({
         open: false,
         message: '',
         type: 'info',
-        duration: 2800,
+        duration: 1800,
     });
 
     const dismissToast = useCallback(() => {
@@ -119,7 +105,7 @@ export function ToastProvider({ children }) {
             open: true,
             message: String(message),
             type: options.type || 'info',
-            duration: typeof options.duration === 'number' ? options.duration : 2800,
+            duration: typeof options.duration === 'number' ? options.duration : 1800,
         });
     }, []);
 

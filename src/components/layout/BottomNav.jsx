@@ -1,35 +1,58 @@
-// src/components/BottomNav.jsx
-import React, { useState, useEffect, useRef } from 'react';
+// src/components/layout/BottomNav.jsx
+import { useState, useEffect, useRef } from 'react';
 import '@components/components.css';
+
+export const NAV_VISIBILITY_EVENT = 'BILLU_NAV_VISIBILITY';
+export const SET_NAV_VISIBLE_EVENT = 'BILLU_SET_NAV_VISIBLE';
 
 export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
     const [isVisible, setIsVisible] = useState(true);
-    
+    const [forceHidden, setForceHidden] = useState(false);
+
     const lastScrollY = useRef(0);
     const navTouchStartX = useRef(null);
     const navTouchStartY = useRef(null);
     const isRecoveryActive = useRef(false);
     const recoveryTouchStartY = useRef(null);
 
-    // =======================================================
-    // USEEFFECT: Jitter Fix & Tab Change Handler
-    // =======================================================
+    const effectiveVisible = isVisible && !forceHidden;
+
+    // Broadcast live navbar visibility so floating tab controls (e.g. Todo composer) stay anchored
     useEffect(() => {
-        setIsVisible(true);
+        window.dispatchEvent(
+            new CustomEvent(NAV_VISIBILITY_EVENT, {
+                detail: { isVisible: effectiveVisible },
+            })
+        );
+    }, [effectiveVisible]);
+
+    // Allow active tabs (e.g. focused input / inline edit) to smoothly tuck the navbar away
+    useEffect(() => {
+        const handleSetVisible = (e) => {
+            if (typeof e.detail?.hidden === 'boolean') {
+                setForceHidden(e.detail.hidden);
+            }
+        };
+        window.addEventListener(SET_NAV_VISIBLE_EVENT, handleSetVisible);
+        return () => window.removeEventListener(SET_NAV_VISIBLE_EVENT, handleSetVisible);
+    }, []);
+
+    // Reset visibility & scroll anchor on tab switch
+    useEffect(() => {
         const timer = setTimeout(() => {
+            setIsVisible(true);
+            setForceHidden(false);
             lastScrollY.current = window.scrollY;
-        }, 50);
+        }, 40);
         return () => clearTimeout(timer);
     }, [activeIndex]);
 
-    // =======================================================
-    // THE ORIGINAL USEEFFECT: Global Scroll & Swipe Handler
-    // =======================================================
+    // Global Scroll & Swipe Recovery Handler
     useEffect(() => {
         const handleScroll = () => {
             const currentScrollY = window.scrollY;
             if (isRecoveryActive.current && currentScrollY > 5) isRecoveryActive.current = false;
-            
+
             if (currentScrollY > lastScrollY.current && currentScrollY > 50) {
                 setIsVisible(false);
             } else if (currentScrollY < lastScrollY.current) {
@@ -40,7 +63,9 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
 
         const handleGlobalTouchStart = (e) => {
             if (!isRecoveryActive.current) return;
-            if (e.touches[0].clientY > window.innerHeight - 100) recoveryTouchStartY.current = e.touches[0].clientY;
+            if (e.touches[0].clientY > window.innerHeight - 100) {
+                recoveryTouchStartY.current = e.touches[0].clientY;
+            }
         };
 
         const handleGlobalTouchEnd = (e) => {
@@ -63,9 +88,7 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
         };
     }, []);
 
-    // =======================================================
-    // LOCAL NAV GESTURES
-    // =======================================================
+    // Local Nav Gestures
     const handleNavTouchStart = (e) => {
         navTouchStartX.current = e.touches[0].clientX;
         navTouchStartY.current = e.touches[0].clientY;
@@ -83,30 +106,30 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
             if (window.scrollY <= 5) isRecoveryActive.current = true;
             navTouchStartX.current = null;
             navTouchStartY.current = null;
-            return; 
+            return;
         }
 
-        // Swipe Left/Right (Safely bounded by dynamic tabs.length)
+        // Swipe Left/Right
         if (Math.abs(diffX) > 50) {
             if (diffX > 0 && activeIndex < tabs.length - 1) onTabChange(activeIndex + 1);
             else if (diffX < 0 && activeIndex > 0) onTabChange(activeIndex - 1);
         }
-        
+
         navTouchStartX.current = null;
         navTouchStartY.current = null;
     };
 
     return (
-        <nav 
-            className={`bottom-pill-nav ${!isVisible ? 'nav-hidden' : ''}`} 
+        <nav
+            className={`bottom-pill-nav ${!effectiveVisible ? 'nav-hidden' : ''}`}
             id="bottomNav"
             onTouchStart={handleNavTouchStart}
             onTouchEnd={handleNavTouchEnd}
         >
             {tabs.map((tab, idx) => (
-                <button 
-                    key={tab.id} // Better to use a stable ID than index
-                    className={`bottom-pill-btn ${activeIndex === idx ? 'active' : ''}`} 
+                <button
+                    key={tab.id}
+                    className={`bottom-pill-btn ${activeIndex === idx ? 'active' : ''}`}
                     title={tab.title}
                     onClick={() => onTabChange(idx)}
                 >

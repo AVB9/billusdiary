@@ -11,6 +11,7 @@ import GlassPanel from '@ui/GlassPanel';
 import GlassInput from '@ui/GlassInput';
 import Pill from '@ui/Pill';
 import PillTray from '@ui/PillTray';
+import { SettingsListSkeleton } from '@ui/Skeleton';
 import { SecondaryButton } from '@ui/Button';
 import { useToast } from '@ui/Toast';
 import SystemModal from '@modals/SystemModal';
@@ -259,16 +260,7 @@ export default function SubjectManager({ uid }) {
 
             <GlassPanel sx={styles.groupPanel}>
                 {loading ? (
-                    <Typography
-                        sx={{
-                            fontSize: '0.84rem',
-                            color: 'var(--color-text-muted)',
-                            textAlign: 'center',
-                            py: 2.5,
-                        }}
-                    >
-                        Loading subjects...
-                    </Typography>
+                    <SettingsListSkeleton rows={2} />
                 ) : (
                     groups.map((folder, idx) => {
                         const subjects = folder.subjects || [];

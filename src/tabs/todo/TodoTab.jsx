@@ -1,27 +1,33 @@
 // src/tabs/todo/TodoTab.jsx
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Box from '@mui/material/Box';
-import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
+import {
+    NAV_VISIBILITY_EVENT,
+    SET_NAV_VISIBLE_EVENT,
+} from '@layout/BottomNav';
 import DatePicker from '@ui/DatePicker';
 import GlassInput from '@ui/GlassInput';
 import GlassPanel from '@ui/GlassPanel';
+import { TaskListSkeleton } from '@ui/Skeleton';
 import SubjectTray from '@ui/SubjectTray';
 import { PrimaryButton } from '@ui/Button';
 import { useToast } from '@ui/Toast';
 import { useSubjects } from '@/hooks/useSubjects';
 import { FUTURE_COMPLETE_WARNING, useTodos } from '@/hooks/useTodos';
 import { useUserProfile } from '@/hooks/useUserProfile';
-import { getDateKey, getRelativeDateLabel, isFutureDateKey } from '@/utils/dates';
+import {
+    getDateKey,
+    getRelativeDateLabel,
+    getTodayKey,
+    isFutureDateKey,
+} from '@/utils/dates';
 import { sanitizeText } from '@/utils/sanitize';
-import TaskEditModal from '@tabs/todo/TaskEditModal';
 import TodoDesktop from '@tabs/todo/TodoDesktop';
 import TodoMobile from '@tabs/todo/TodoMobile';
-import {
-    formatTasksForClipboard,
-    moveTaskWithinGroup,
-} from '@tabs/todo/todoUtils';
+import { formatTasksForClipboard } from '@tabs/todo/todoUtils';
 
 async function writeClipboardText(text) {
     if (navigator.clipboard?.writeText) {
@@ -40,7 +46,7 @@ async function writeClipboardText(text) {
     document.body.removeChild(helper);
 }
 
-export default function TodoTab({ uid = null }) {
+export default function TodoTab({ uid = null, isActive = true }) {
     const isDesktop = useMediaQuery('(min-width: 768px)');
     const { profile } = useUserProfile(uid);
     const { groups, getSubjectById } = useSubjects(uid);
@@ -49,14 +55,31 @@ export default function TodoTab({ uid = null }) {
     const [currentDate, setCurrentDate] = useState(() => new Date());
     const [newTaskText, setNewTaskText] = useState('');
     const [selectedSubjectId, setSelectedSubjectId] = useState(null);
-    const [editingState, setEditingState] = useState(null);
+    const [isTrayOpen, setIsTrayOpen] = useState(false);
+    const [editingTaskId, setEditingTaskId] = useState(null);
     const [isDraggingTask, setIsDraggingTask] = useState(false);
+    const [isNavVisible, setIsNavVisible] = useState(true);
 
     const swipeStartRef = useRef(null);
+    const composerDockRef = useRef(null);
+    const subjectTrayRef = useRef(null);
+    const inputRef = useRef(null);
+    const editSaveRef = useRef(null);
+    const hasHistoryGuardRef = useRef(false);
+    const scrollTimerRef = useRef(null);
+    const addBtnTouchedRef = useRef(false);
 
     const dateKey = getDateKey(currentDate);
+    const todayKey = getTodayKey();
+    const isNotToday = dateKey !== todayKey;
     const dateLabel = getRelativeDateLabel(currentDate);
     const isFutureDate = isFutureDateKey(dateKey);
+    const nextDayDate = new Date(
+        currentDate.getFullYear(),
+        currentDate.getMonth(),
+        currentDate.getDate() + 1
+    );
+    const shiftLabel = `${getRelativeDateLabel(nextDayDate)} ➔`;
 
     const {
         tasks,
@@ -70,64 +93,244 @@ export default function TodoTab({ uid = null }) {
         shiftTaskToTomorrow,
     } = useTodos(uid, dateKey);
 
-    const activeEditingTask = editingState
-        ? tasks.find((t) => t.id === editingState.taskId) || null
-        : null;
-    const editingGroupTasks = editingState?.groupTaskIds
-        ? editingState.groupTaskIds
-              .map((id) => tasks.find((t) => t.id === id))
-              .filter(Boolean)
-        : [];
-    const editingGroupIndex = activeEditingTask
-        ? editingGroupTasks.findIndex((t) => t.id === activeEditingTask.id)
-        : -1;
+    // Track live BottomNav visibility so the portal composer stays strictly above it
+    useEffect(() => {
+        const onNavVisibility = (e) => {
+            if (typeof e.detail?.isVisible === 'boolean') {
+                setIsNavVisible(e.detail.isVisible);
+            }
+        };
+        window.addEventListener(NAV_VISIBILITY_EVENT, onNavVisibility);
+        return () => window.removeEventListener(NAV_VISIBILITY_EVENT, onNavVisibility);
+    }, []);
 
-    const handleCopyDayTasks = async () => {
-        const formatted = formatTasksForClipboard(dateKey, tasks, getSubjectById);
-        try {
-            await writeClipboardText(formatted);
-            showToast('Tasks copied', 'success');
-        } catch {
-            showToast('Could not copy tasks to clipboard', 'error');
+    // Tuck BottomNav away while typing or editing on active Todo tab
+    useEffect(() => {
+        if (!isActive) return undefined;
+        const shouldHideNav = Boolean(isTrayOpen || editingTaskId);
+        window.dispatchEvent(
+            new CustomEvent(SET_NAV_VISIBLE_EVENT, {
+                detail: { hidden: shouldHideNav },
+            })
+        );
+        return () => {
+            if (shouldHideNav) {
+                window.dispatchEvent(
+                    new CustomEvent(SET_NAV_VISIBLE_EVENT, {
+                        detail: { hidden: false },
+                    })
+                );
+            }
+        };
+    }, [isActive, isTrayOpen, editingTaskId]);
+
+    // Close slide-up brick subject tray when tapping outside the floating pill dock
+    useEffect(() => {
+        if (!isActive || !isTrayOpen) return undefined;
+
+        const handleOutsidePointer = (e) => {
+            if (composerDockRef.current?.contains(e.target)) return;
+            inputRef.current?.blur?.();
+            setIsTrayOpen(false);
+        };
+
+        document.addEventListener('pointerdown', handleOutsidePointer);
+        return () => document.removeEventListener('pointerdown', handleOutsidePointer);
+    }, [isActive, isTrayOpen]);
+
+    // Hardware / browser Back button state machine:
+    // 1) If editing task -> exit edit; 2) If focused in float input -> blur & close tray;
+    // 3) If on another date -> jump back to Today; 4) Otherwise let browser close the webapp.
+    const needsBackGuard = isActive && (Boolean(editingTaskId) || isTrayOpen || isNotToday);
+
+    useEffect(() => {
+        if (needsBackGuard && !hasHistoryGuardRef.current) {
+            window.history.pushState({ billuTodoGuard: true }, '');
+            hasHistoryGuardRef.current = true;
+        }
+    }, [needsBackGuard]);
+
+    useEffect(() => {
+        if (!isActive) return undefined;
+
+        const handlePopState = () => {
+            hasHistoryGuardRef.current = false;
+
+            // Priority 1: Exit inline task editing
+            if (editingTaskId) {
+                if (editSaveRef.current) editSaveRef.current();
+                else setEditingTaskId(null);
+
+                // If still on a non-Today date, re-arm one guard so next Back returns to Today
+                if (isNotToday) {
+                    window.history.pushState({ billuTodoGuard: true }, '');
+                    hasHistoryGuardRef.current = true;
+                }
+                return;
+            }
+
+            // Priority 2: Exit focused float input / open subject tray
+            if (isTrayOpen || document.activeElement === inputRef.current) {
+                inputRef.current?.blur?.();
+                setIsTrayOpen(false);
+
+                if (isNotToday) {
+                    window.history.pushState({ billuTodoGuard: true }, '');
+                    hasHistoryGuardRef.current = true;
+                }
+                return;
+            }
+
+            // Priority 3: On a non-Today date -> jump back to Today (no re-arm, so next Back exits app)
+            if (isNotToday) {
+                setCurrentDate(new Date());
+                window.scrollTo({ top: 0, behavior: 'instant' });
+            }
+        };
+
+        window.addEventListener('popstate', handlePopState);
+        return () => window.removeEventListener('popstate', handlePopState);
+    }, [isActive, editingTaskId, isTrayOpen, isNotToday]);
+
+    useEffect(() => () => clearTimeout(scrollTimerRef.current), []);
+
+    // TSE (Targeted Scroll Engine): scroll to the bottom of the selected subject's list (or General if none)
+    const scrollToSubjectBottom = (subjectId, delay = 0) => {
+        clearTimeout(scrollTimerRef.current);
+
+        const performScroll = () => {
+            const attr = subjectId ?? '__null__';
+
+            if (!isDesktop) {
+                const rows = Array.from(
+                    document.querySelectorAll('[data-mobile-todo-row="true"]')
+                ).filter((el) => el.getAttribute('data-subject-id') === attr);
+
+                let targetEl = rows.length > 0 ? rows[rows.length - 1] : null;
+                if (!targetEl) {
+                    targetEl =
+                        Array.from(
+                            document.querySelectorAll('[data-mobile-subject-header="true"]')
+                        ).find((el) => el.getAttribute('data-subject-id') === attr) || null;
+                }
+                if (!targetEl) return;
+
+                const rect = targetEl.getBoundingClientRect();
+                const dockRect = composerDockRef.current?.getBoundingClientRect();
+                const trayRect = subjectTrayRef.current?.getBoundingClientRect();
+                const trayVisible = Boolean(trayRect && trayRect.height > 0);
+                const uiTopEdge = trayVisible
+                    ? Math.min(dockRect ? dockRect.top : trayRect.top, trayRect.top)
+                    : dockRect
+                      ? dockRect.top
+                      : window.innerHeight - 140;
+
+                const delta = rect.bottom - uiTopEdge + 18;
+                if (Math.abs(delta) > 4) {
+                    window.scrollBy({ top: delta, behavior: 'smooth' });
+                }
+                return;
+            }
+
+            const todoCards = Array.from(
+                document.querySelectorAll('[data-kanban-column="todo"] [data-kanban-task-id]')
+            ).filter((el) => el.getAttribute('data-subject-id') === attr);
+            const fallbackCards =
+                todoCards.length > 0
+                    ? todoCards
+                    : Array.from(document.querySelectorAll('[data-kanban-task-id]')).filter(
+                          (el) => el.getAttribute('data-subject-id') === attr
+                      );
+
+            let targetEl =
+                fallbackCards.length > 0 ? fallbackCards[fallbackCards.length - 1] : null;
+            if (!targetEl) {
+                targetEl =
+                    Array.from(
+                        document.querySelectorAll('[data-kanban-subject-header="true"]')
+                    ).find((el) => el.getAttribute('data-subject-id') === attr) || null;
+            }
+            if (!targetEl) return;
+
+            const rect = targetEl.getBoundingClientRect();
+            const targetTop = Math.max(
+                0,
+                window.scrollY + rect.top - window.innerHeight / 2 + rect.height / 2
+            );
+            window.scrollTo({ top: targetTop, behavior: 'smooth' });
+        };
+
+        if (delay <= 0) {
+            requestAnimationFrame(() => requestAnimationFrame(performScroll));
+        } else {
+            scrollTimerRef.current = setTimeout(performScroll, delay);
         }
     };
 
-    const handleAddTask = async () => {
+    const handleCopyDayTasks = async () => {
+        if (tasks.length === 0) return;
+        const formatted = formatTasksForClipboard(dateKey, tasks, getSubjectById);
+        try {
+            await writeClipboardText(formatted);
+            showToast('Tasks Copied!!', 'info');
+        } catch {
+            showToast('Could not copy tasks', 'error');
+        }
+    };
+
+    const handleAddTask = () => {
         const cleaned = sanitizeText(newTaskText, 240);
-        if (!cleaned) {
-            showToast('Task cannot be empty', 'error');
+        if (!cleaned) return;
+
+        const targetSubject = selectedSubjectId;
+        setNewTaskText('');
+        const pending = addTask(cleaned, targetSubject);
+        // Scroll immediately on the next paint frame after optimistic insert (zero Firestore wait)
+        scrollToSubjectBottom(targetSubject, 0);
+        pending.then((res) => {
+            if (!res.ok) showToast(res.error, 'error');
+        });
+    };
+
+    const handleCycleStatus = async (taskId) => {
+        const target = tasks.find((t) => t.id === taskId);
+        const willComplete = target?.status === 'in-progress';
+        const res = await cycleTaskStatus(taskId);
+        if (!res.ok) {
+            if (res.blockedFuture) showToast(res.error, 'warning');
+            else showToast(res.error, 'error');
             return;
         }
+        if (willComplete) {
+            showToast('MUUWWAHAAAA!!!', 'success');
+        }
+    };
 
-        setNewTaskText('');
-        const res = await addTask(cleaned, selectedSubjectId);
+    const handleMoveTask = async (taskId, targetStatus, nextOrdered) => {
+        const prev = tasks.find((t) => t.id === taskId);
+        const res = await setTaskStatus(taskId, targetStatus, nextOrdered);
+        if (!res.ok) {
+            if (res.blockedFuture) showToast(res.error, 'warning');
+            else showToast(res.error, 'error');
+            return;
+        }
+        if (targetStatus === 'done' && prev?.status !== 'done') {
+            showToast('MUUWWAHAAAA!!!', 'success');
+        }
+    };
+
+    const handleCommitEdit = async (taskId, nextText) => {
+        setEditingTaskId(null);
+        const existing = tasks.find((t) => t.id === taskId);
+        if (!existing || !nextText || nextText === existing.text) return;
+        const res = await updateTask(taskId, { text: nextText });
         if (!res.ok) {
             showToast(res.error, 'error');
         }
     };
 
-    const handleCycleStatus = async (taskId) => {
-        const res = await cycleTaskStatus(taskId);
-        if (!res.ok) {
-            showToast(res.error, res.blockedFuture ? 'warning' : 'error');
-        }
-    };
-
-    const handleMoveTask = async (taskId, targetStatus, nextOrdered) => {
-        const res = await setTaskStatus(taskId, targetStatus, nextOrdered);
-        if (!res.ok) {
-            showToast(res.error, res.blockedFuture ? 'warning' : 'error');
-        }
-    };
-
-    const handleSaveEdit = async (taskId, patch) => {
-        const res = await updateTask(taskId, patch);
-        if (!res.ok) {
-            showToast(res.error, res.blockedFuture ? 'warning' : 'error');
-        }
-    };
-
     const handleDeleteTask = async (taskId) => {
+        if (editingTaskId === taskId) setEditingTaskId(null);
         const res = await deleteTask(taskId);
         if (!res.ok) {
             showToast(res.error, 'error');
@@ -135,6 +338,7 @@ export default function TodoTab({ uid = null }) {
     };
 
     const handleShiftToTomorrow = async (task) => {
+        setEditingTaskId(null);
         const res = await shiftTaskToTomorrow(task);
         if (!res.ok) {
             showToast(res.error, 'error');
@@ -148,15 +352,8 @@ export default function TodoTab({ uid = null }) {
         }
     };
 
-    const handleMoveBy = async (taskId, delta) => {
-        const nextTasks = moveTaskWithinGroup(tasks, editingGroupTasks, taskId, delta);
-        if (nextTasks !== tasks) {
-            await handleReorderTasks(nextTasks);
-        }
-    };
-
     const handleTouchStart = (e) => {
-        if (!profile.preferences.globalSwipe || editingState || isDraggingTask) {
+        if (!profile.preferences.globalSwipe || editingTaskId || isDraggingTask) {
             swipeStartRef.current = null;
             return;
         }
@@ -176,7 +373,7 @@ export default function TodoTab({ uid = null }) {
     const handleTouchEnd = (e) => {
         const start = swipeStartRef.current;
         swipeStartRef.current = null;
-        if (!start || !profile.preferences.globalSwipe || editingState || isDraggingTask) return;
+        if (!start || !profile.preferences.globalSwipe || editingTaskId || isDraggingTask) return;
 
         const touch = e.changedTouches?.[0];
         if (!touch) return;
@@ -189,8 +386,180 @@ export default function TodoTab({ uid = null }) {
                 next.setDate(next.getDate() + (dx > 0 ? 1 : -1));
                 return next;
             });
+            window.scrollTo({ top: 0, behavior: 'instant' });
         }
     };
+
+    // Anchored strictly above BottomNav (bottom: 30px + ~66px height + 14px gap = 110px)
+    // and glides smoothly down to 20px when BottomNav hides on scroll or input focus.
+    const composerBottom =
+        isNavVisible && !isTrayOpen
+            ? 'calc(110px + var(--safe-bottom))'
+            : 'calc(20px + var(--safe-bottom))';
+
+    const floatingDock =
+        isActive && typeof document !== 'undefined'
+            ? createPortal(
+                  editingTaskId ? (
+                      <Box
+                          data-no-date-swipe="true"
+                          sx={{
+                              position: 'fixed',
+                              bottom: 'calc(24px + var(--safe-bottom))',
+                              left: '50%',
+                              transform: 'translateX(-50%)',
+                              zIndex: 1010,
+                          }}
+                      >
+                          <PrimaryButton
+                              onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  editSaveRef.current?.();
+                              }}
+                              onTouchStart={(e) => {
+                                  e.preventDefault();
+                                  editSaveRef.current?.();
+                              }}
+                              sx={{
+                                  borderRadius: 'var(--rad-pill)',
+                                  px: 4,
+                                  py: 1.1,
+                                  fontSize: '0.9rem',
+                                  fontWeight: 800,
+                                  letterSpacing: '0.8px',
+                                  textTransform: 'uppercase',
+                                  boxShadow: 'var(--shadow-lg)',
+                              }}
+                          >
+                              Done
+                          </PrimaryButton>
+                      </Box>
+                  ) : (
+                      <Box
+                          ref={composerDockRef}
+                          data-no-date-swipe="true"
+                          sx={{
+                              position: 'fixed',
+                              bottom: composerBottom,
+                              left: '50%',
+                              transform: 'translateX(-50%)',
+                              width: 'min(calc(100vw - 28px), 520px)',
+                              zIndex: 1005,
+                              transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                          }}
+                      >
+                          {/* Bare floating brick-pattern Subject Pills (NO outer rectangle) */}
+                          <Box
+                              ref={subjectTrayRef}
+                              sx={{
+                                  position: 'absolute',
+                                  bottom: 'calc(100% + 10px)',
+                                  left: 0,
+                                  right: 0,
+                                  opacity: isTrayOpen ? 1 : 0,
+                                  transform: isTrayOpen ? 'translateY(0)' : 'translateY(12px)',
+                                  pointerEvents: isTrayOpen ? 'auto' : 'none',
+                                  visibility: isTrayOpen ? 'visible' : 'hidden',
+                                  transition:
+                                      'opacity 0.22s ease, transform 0.26s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.22s ease',
+                              }}
+                          >
+                              <SubjectTray
+                                  groups={groups}
+                                  selectedSubjectId={selectedSubjectId}
+                                  onSelectSubject={(id) => {
+                                      setSelectedSubjectId(id);
+                                      scrollToSubjectBottom(id, 0);
+                                  }}
+                                  layout="brick"
+                                  preserveFocus
+                              />
+                          </Box>
+
+                          {/* True Pill Input Bar anchored strictly above BottomNav */}
+                          <GlassPanel
+                              sx={{
+                                  p: '6px 8px 6px 18px',
+                                  borderRadius: 'var(--rad-pill)',
+                                  background:
+                                      'color-mix(in srgb, var(--color-surface) 88%, transparent)',
+                                  border: '1px solid var(--color-glass-border)',
+                                  borderTop: '1px solid var(--color-glass-white)',
+                                  boxShadow: 'var(--shadow-lg)',
+                                  display: 'flex',
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: '8px',
+                              }}
+                          >
+                              <Box sx={{ flex: 1, minWidth: 0 }}>
+                                  <GlassInput
+                                      ref={inputRef}
+                                      name="billu-task-composer"
+                                      maxLength={240}
+                                      placeholder="Add a task..."
+                                      enterKeyHint="send"
+                                      value={newTaskText}
+                                      onFocus={() => {
+                                          setIsTrayOpen(true);
+                                          scrollToSubjectBottom(selectedSubjectId, 280);
+                                      }}
+                                      onClick={() => setIsTrayOpen(true)}
+                                      onChange={(e) => setNewTaskText(e.target.value)}
+                                      onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                              e.preventDefault();
+                                              handleAddTask();
+                                          }
+                                      }}
+                                      style={{
+                                          textAlign: 'left',
+                                          border: 'none',
+                                          background: 'transparent',
+                                          padding: '6px 2px',
+                                          fontWeight: 600,
+                                      }}
+                                  />
+                              </Box>
+
+                              <PrimaryButton
+                                  size="small"
+                                  aria-label="Add task"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onTouchStart={(e) => e.preventDefault()}
+                                  onTouchEnd={(e) => {
+                                      e.preventDefault();
+                                      addBtnTouchedRef.current = true;
+                                      handleAddTask();
+                                      inputRef.current?.focus?.({ preventScroll: true });
+                                  }}
+                                  onClick={() => {
+                                      if (addBtnTouchedRef.current) {
+                                          addBtnTouchedRef.current = false;
+                                          return;
+                                      }
+                                      handleAddTask();
+                                      inputRef.current?.focus?.({ preventScroll: true });
+                                  }}
+                                  sx={{
+                                      minWidth: '36px',
+                                      width: '36px',
+                                      height: '36px',
+                                      p: 0,
+                                      borderRadius: 'var(--rad-circle)',
+                                      fontSize: '1.25rem',
+                                      lineHeight: 1,
+                                      flexShrink: 0,
+                                  }}
+                              >
+                                  +
+                              </PrimaryButton>
+                          </GlassPanel>
+                      </Box>
+                  ),
+                  document.body
+              )
+            : null;
 
     return (
         <Box
@@ -199,16 +568,15 @@ export default function TodoTab({ uid = null }) {
             sx={{
                 px: { xs: '16px', sm: '24px' },
                 pt: '24px',
-                pb: 'var(--nav-height)',
+                pb: 'calc(185px + var(--safe-bottom))',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '20px',
                 maxWidth: isDesktop ? 'var(--max-desktop-width)' : '580px',
                 margin: '0 auto',
-                animation: 'fadeIn 0.25s ease',
             }}
         >
-            {/* Header */}
+            {/* Header: Tap Todo title to copy tasks (GOS-CodeBase) + Date Pill */}
             <Box
                 sx={{
                     display: 'flex',
@@ -226,16 +594,13 @@ export default function TodoTab({ uid = null }) {
                     title="Tap to copy day's tasks"
                     onClick={handleCopyDayTasks}
                     sx={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
                         background: 'none',
                         border: 'none',
                         padding: 0,
                         margin: 0,
-                        cursor: 'pointer',
-                        transition: 'var(--trans-fast)',
-                        '&:active': { transform: 'scale(0.97)' },
+                        cursor: tasks.length > 0 ? 'pointer' : 'default',
+                        transition: 'transform 0.12s ease',
+                        '&:active': tasks.length > 0 ? { transform: 'scale(0.92)' } : undefined,
                     }}
                 >
                     <Typography
@@ -248,137 +613,39 @@ export default function TodoTab({ uid = null }) {
                     >
                         Todo
                     </Typography>
-                    <Box
-                        component="span"
-                        sx={{
-                            display: 'inline-flex',
-                            color: 'var(--color-text-muted)',
-                            mt: '4px',
-                        }}
-                    >
-                        <svg
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                        </svg>
-                    </Box>
                 </Box>
 
                 <Box data-no-date-swipe="true">
                     <DatePicker
                         value={currentDate}
                         onChange={(nextDate) => {
-                            if (nextDate) setCurrentDate(nextDate);
+                            if (nextDate) {
+                                setCurrentDate(nextDate);
+                                window.scrollTo({ top: 0, behavior: 'instant' });
+                            }
                         }}
                     />
                 </Box>
             </Box>
 
-            {/* Task Composer + Hierarchical SubjectTray */}
-            <GlassPanel
-                sx={{
-                    p: 0,
-                    overflow: 'hidden',
-                    borderRadius: 'var(--rad-lg)',
-                }}
-            >
-                <Box
-                    sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        px: '14px',
-                        py: '10px',
-                    }}
-                >
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <GlassInput
-                            type="text"
-                            maxLength={240}
-                            placeholder="Add a task..."
-                            value={newTaskText}
-                            onChange={(e) => setNewTaskText(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleAddTask();
-                            }}
-                            style={{
-                                textAlign: 'left',
-                                border: 'none',
-                                background: 'transparent',
-                                padding: '8px 4px',
-                                borderRadius: 'var(--rad-sm)',
-                                fontWeight: 600,
-                            }}
-                        />
-                    </Box>
-
-                    <PrimaryButton
-                        size="small"
-                        aria-label="Add task"
-                        onClick={handleAddTask}
-                        sx={{
-                            minWidth: '40px',
-                            width: '40px',
-                            height: '38px',
-                            p: 0,
-                            borderRadius: 'var(--rad-md)',
-                            fontSize: '1.25rem',
-                            lineHeight: 1,
-                        }}
-                    >
-                        +
-                    </PrimaryButton>
-                </Box>
-
-                <Divider sx={{ borderColor: 'var(--color-glass-border)' }} />
-
-                <Box
-                    data-no-date-swipe="true"
-                    sx={{ px: '12px', pt: '8px', pb: '4px' }}
-                >
-                    <SubjectTray
-                        groups={groups}
-                        selectedSubjectId={selectedSubjectId}
-                        onSelectSubject={(id) => setSelectedSubjectId(id)}
-                        layout="horizontal"
-                    />
-                </Box>
-            </GlassPanel>
-
             {/* Main Task List / Kanban */}
             {loading && tasks.length === 0 ? (
-                <GlassPanel sx={{ p: 3, borderRadius: 'var(--rad-lg)' }}>
-                    <Typography
-                        sx={{
-                            fontSize: '0.84rem',
-                            color: 'var(--color-text-muted)',
-                            textAlign: 'center',
-                        }}
-                    >
-                        Loading tasks...
-                    </Typography>
-                </GlassPanel>
+                <TaskListSkeleton isDesktop={isDesktop} />
             ) : isDesktop ? (
                 <TodoDesktop
                     tasks={tasks}
                     isFutureDate={isFutureDate}
+                    shiftLabel={shiftLabel}
+                    editingTaskId={editingTaskId}
+                    editSaveRef={editSaveRef}
                     getSubjectById={getSubjectById}
                     onCycleStatus={handleCycleStatus}
                     onMoveTask={handleMoveTask}
-                    onEditTask={(task, groupTasks) =>
-                        setEditingState({
-                            taskId: task.id,
-                            groupTaskIds: groupTasks.map((t) => t.id),
-                        })
-                    }
+                    onStartEdit={(id) => {
+                        setIsTrayOpen(false);
+                        setEditingTaskId(id);
+                    }}
+                    onCommitEdit={handleCommitEdit}
                     onShiftToTomorrow={handleShiftToTomorrow}
                     onDeleteTask={handleDeleteTask}
                     onBlockedFuture={() => showToast(FUTURE_COMPLETE_WARNING, 'warning')}
@@ -387,35 +654,24 @@ export default function TodoTab({ uid = null }) {
                 <TodoMobile
                     tasks={tasks}
                     dateLabel={dateLabel}
+                    shiftLabel={shiftLabel}
+                    editingTaskId={editingTaskId}
+                    editSaveRef={editSaveRef}
                     getSubjectById={getSubjectById}
                     onCycleStatus={handleCycleStatus}
-                    onEditTask={(task, groupTasks) =>
-                        setEditingState({
-                            taskId: task.id,
-                            groupTaskIds: groupTasks.map((t) => t.id),
-                        })
-                    }
+                    onStartEdit={(id) => {
+                        setIsTrayOpen(false);
+                        setEditingTaskId(id);
+                    }}
+                    onCommitEdit={handleCommitEdit}
+                    onShiftToTomorrow={handleShiftToTomorrow}
+                    onDeleteTask={handleDeleteTask}
                     onReorderTasks={handleReorderTasks}
                     onDragActiveChange={setIsDraggingTask}
                 />
             )}
 
-            <TaskEditModal
-                task={activeEditingTask}
-                isOpen={Boolean(activeEditingTask)}
-                groups={groups}
-                isFutureDate={isFutureDate}
-                canMoveUp={editingGroupIndex > 0}
-                canMoveDown={
-                    editingGroupIndex !== -1 &&
-                    editingGroupIndex < editingGroupTasks.length - 1
-                }
-                onClose={() => setEditingState(null)}
-                onSave={handleSaveEdit}
-                onDelete={handleDeleteTask}
-                onShiftToTomorrow={handleShiftToTomorrow}
-                onMoveBy={handleMoveBy}
-            />
+            {floatingDock}
         </Box>
     );
 }

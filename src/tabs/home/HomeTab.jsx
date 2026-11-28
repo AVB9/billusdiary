@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import Greetings from '@tabs/home/header/Greetings';
 import Grid from '@tabs/home/grid/Grid';
+import { WorkspaceGridSkeleton } from '@ui/Skeleton';
 import { getHomeLayout, saveHomeLayout } from './homedb'; // co-located, use relative
 import '@tabs/home/hometab.css';
 
@@ -119,33 +120,7 @@ export default function HomeTab({ uid }) {
                 <Greetings />
 
                 {isLoadingLayout ? (
-                    <div style={{
-                        display:        'flex',
-                        alignItems:     'center',
-                        justifyContent: 'center',
-                        height:         '35vh',
-                        marginTop:      '20px',
-                        border:         '2px dashed rgba(255,255,255,0.05)',
-                        borderRadius:   'var(--rad-lg, 24px)',
-                        animation:      'htPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
-                    }}>
-                        {/* Scoped keyframe so it doesn't pollute global CSS */}
-                        <style>{`
-                            @keyframes htPulse {
-                                0%, 100% { opacity: 1; }
-                                50%       { opacity: .4; }
-                            }
-                        `}</style>
-                        <p style={{
-                            margin:       0,
-                            opacity:      0.4,
-                            fontWeight:   600,
-                            fontSize:     '0.85rem',
-                            letterSpacing:'1px'
-                        }}>
-                            LOADING WORKSPACE...
-                        </p>
-                    </div>
+                    <WorkspaceGridSkeleton />
                 ) : (
                     /*
                      * Grid owns everything below this point:

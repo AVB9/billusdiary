@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import BottomNav from '@layout/BottomNav';
 import DevPanel from '@layout/DevPanel';
+import { AppBootSkeleton } from '@ui/Skeleton';
 import Wordle from '@widgets/wordle/Wordle';
 
 import { loginAsGuest, subscribeToAuthChanges } from './services/auth';
@@ -26,7 +27,10 @@ const MainOS = ({ activeIndex, handleTabChange, user, activeTabs }) => (
             <div style={{ width: '100%' }}>
                 {activeTabs.map((tab, idx) => (
                     <div key={tab.id} style={{ display: activeIndex === idx ? 'block' : 'none', width: '100%' }}>
-                        {React.cloneElement(tab.component, { uid: user?.uid || null })}
+                        {React.cloneElement(tab.component, {
+                            uid: user?.uid || null,
+                            isActive: activeIndex === idx,
+                        })}
                     </div>
                 ))}
             </div>
@@ -109,7 +113,7 @@ export default function App() {
     }, [activeIndex, user, navConfig]);
 
     if (isAuthLoading) {
-        return <div style={{ display: 'flex', minHeight: '100vh', justifyContent: 'center', alignItems: 'center' }}>Loading OS...</div>;
+        return <AppBootSkeleton />;
     }
 
     const activeUser = user || LOCAL_GUEST_USER;
