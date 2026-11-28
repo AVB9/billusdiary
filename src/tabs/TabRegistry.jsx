@@ -1,10 +1,10 @@
 // src/tabs/TabRegistry.jsx
-import React from 'react';
 import * as Icons from '@components/ui/Icons';
 
 // Tabs
 import HomeTab from '@tabs/home/HomeTab';
 import SettingsTab from '@tabs/settings/SettingsTab';
+import TodoTab from '@tabs/todo/TodoTab';
 
 
 export const TAB_REGISTRY = {
@@ -42,7 +42,7 @@ export const TAB_REGISTRY = {
         id: 'todo', 
         title: 'Todo', 
         icon: <Icons.Todo />, 
-        component: <div className="app-tab" style={{ padding: '20px', color: 'white' }}>Todo Placeholder</div> 
+        component: <TodoTab /> 
     },
     settings: { 
         id: 'settings', 
