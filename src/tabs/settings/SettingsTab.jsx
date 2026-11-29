@@ -29,9 +29,20 @@ const styles = {
         display: 'flex',
         flexDirection: 'column',
         gap: '24px',
-        maxWidth: '580px',
+        maxWidth: { xs: '580px', md: '1040px' },
         margin: '0 auto',
-        animation: 'fadeIn 0.25s ease',
+    },
+    desktopGrid: {
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.05fr) minmax(0, 0.95fr)' },
+        gap: '24px',
+        alignItems: 'start',
+    },
+    columnStack: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '24px',
+        minWidth: 0,
     },
     sectionCaption: {
         color: 'var(--color-text-muted)',
@@ -259,6 +270,8 @@ export default function SettingsTab({ uid }) {
                 Settings
             </Typography>
 
+            <Box sx={styles.desktopGrid}>
+            <Box sx={styles.columnStack}>
             {/* 1. ACCOUNT (Apple HIG Grouped Profile Card) */}
             <Box>
                 <Typography sx={styles.sectionCaption}>Account</Typography>
@@ -339,16 +352,23 @@ export default function SettingsTab({ uid }) {
 
                     <Divider sx={styles.rowDivider} />
 
-                    <Box sx={styles.row}>
+                    <Box sx={{ ...styles.row, py: '10px' }}>
                         <Typography sx={{ ...styles.rowLabel, flexShrink: 0 }}>
                             Display Name
                         </Typography>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, justifyContent: 'flex-end', minWidth: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', flex: 1, justifyContent: 'flex-end', minWidth: 0 }}>
                             <Box
                                 component="input"
-                                type="text"
+                                type="search"
+                                name="billu-profile-alias"
+                                autoComplete="off"
+                                autoCorrect="off"
+                                enterKeyHint="done"
+                                data-lpignore="true"
+                                data-1p-ignore="true"
+                                data-form-type="other"
                                 maxLength={40}
-                                placeholder="Your name"
+                                placeholder="Display alias"
                                 value={displayNameValue}
                                 onChange={(e) => setNameDraft(e.target.value)}
                                 onKeyDown={(e) => {
@@ -358,7 +378,8 @@ export default function SettingsTab({ uid }) {
                                 }}
                                 sx={{
                                     width: '100%',
-                                    maxWidth: '200px',
+                                    maxWidth: '185px',
+                                    height: '32px',
                                     background: 'transparent',
                                     border: 'none',
                                     outline: 'none',
@@ -370,23 +391,37 @@ export default function SettingsTab({ uid }) {
                                     '&:focus': { color: 'var(--color-text)' },
                                 }}
                             />
-                            {canSaveName && (
+                            <Box
+                                sx={{
+                                    overflow: 'hidden',
+                                    maxWidth: canSaveName ? '58px' : '0px',
+                                    ml: canSaveName ? '6px' : '0px',
+                                    opacity: canSaveName ? 1 : 0,
+                                    pointerEvents: canSaveName ? 'auto' : 'none',
+                                    transition:
+                                        'max-width 0.2s ease, opacity 0.18s ease, margin-left 0.2s ease',
+                                    flexShrink: 0,
+                                }}
+                            >
                                 <Button
                                     size="small"
                                     variant="text"
                                     onClick={handleSaveDisplayName}
-                                    disabled={isSavingName}
+                                    disabled={isSavingName || !canSaveName}
                                     sx={{
                                         color: 'var(--color-primary)',
                                         fontWeight: 800,
                                         textTransform: 'none',
                                         minWidth: 0,
+                                        height: '28px',
+                                        lineHeight: 1,
+                                        py: 0,
                                         px: 1,
                                     }}
                                 >
                                     {isSavingName ? '...' : 'Save'}
                                 </Button>
-                            )}
+                            </Box>
                         </Box>
                     </Box>
                 </GlassPanel>
@@ -395,6 +430,34 @@ export default function SettingsTab({ uid }) {
             {/* 2. SUBJECTS (Apple HIG Grouped List with MUI Chips) */}
             <SubjectManager uid={uid} />
 
+            {/* 4. PREFERENCES (Apple HIG Grouped Inset List) */}
+            <Box>
+                <Typography sx={styles.sectionCaption}>Preferences</Typography>
+                <GlassPanel sx={styles.groupPanel}>
+                    <Box sx={styles.row}>
+                        <Toggle
+                            label="Touch Paws"
+                            description="Mastikhor Billu’s paw prints on click"
+                            checked={profile.preferences.touchPaws}
+                            onChange={(next) => handlePreferenceToggle('touchPaws', next)}
+                        />
+                    </Box>
+
+                    <Divider sx={styles.rowDivider} />
+
+                    <Box sx={styles.row}>
+                        <Toggle
+                            label="Global Swipe"
+                            description="Swipe between days in specific tabs"
+                            checked={profile.preferences.globalSwipe}
+                            onChange={(next) => handlePreferenceToggle('globalSwipe', next)}
+                        />
+                    </Box>
+                </GlassPanel>
+            </Box>
+            </Box>
+
+            <Box sx={styles.columnStack}>
             {/* 3. APPEARANCE (Apple HIG Grouped Inset List) */}
             <Box>
                 <Typography sx={styles.sectionCaption}>Appearance</Typography>
@@ -572,30 +635,7 @@ export default function SettingsTab({ uid }) {
                 </GlassPanel>
             </Box>
 
-            {/* 4. PREFERENCES (Apple HIG Grouped Inset List) */}
-            <Box>
-                <Typography sx={styles.sectionCaption}>Preferences</Typography>
-                <GlassPanel sx={styles.groupPanel}>
-                    <Box sx={styles.row}>
-                        <Toggle
-                            label="Touch Paws"
-                            description="Playful paw prints on tap"
-                            checked={profile.preferences.touchPaws}
-                            onChange={(next) => handlePreferenceToggle('touchPaws', next)}
-                        />
-                    </Box>
-
-                    <Divider sx={styles.rowDivider} />
-
-                    <Box sx={styles.row}>
-                        <Toggle
-                            label="Global Swipe"
-                            description="Swipe between tabs on touch devices"
-                            checked={profile.preferences.globalSwipe}
-                            onChange={(next) => handlePreferenceToggle('globalSwipe', next)}
-                        />
-                    </Box>
-                </GlassPanel>
+            </Box>
             </Box>
         </Box>
     );

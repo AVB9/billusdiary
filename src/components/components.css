@@ -16,7 +16,7 @@
 ---------------------------------------- */
 .bottom-pill-nav { 
     position: fixed; 
-    bottom: calc(30px + var(--safe-bottom, 0px)); 
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)); 
     left: 50%; 
     z-index: 1000; 
     
@@ -37,6 +37,12 @@
     transform: translateX(-50%) translateZ(0); 
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
     will-change: transform; 
+}
+
+@media (min-width: 768px) {
+    .bottom-pill-nav {
+        bottom: 24px;
+    }
 }
 
 .bottom-pill-nav.nav-hidden { 

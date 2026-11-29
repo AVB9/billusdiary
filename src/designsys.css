@@ -18,7 +18,7 @@
     --color-text-muted: color-mix(in srgb, var(--color-text) 55%, transparent);
 
     /* GLASS & ALPHA TOKENS */
-    --color-glass-bg: color-mix(in srgb, var(--glass-ink) 7%, transparent);
+    --color-glass-bg: color-mix(in srgb, var(--color-bg) 52%, transparent);
     --color-glass-tint: color-mix(in srgb, var(--color-bg) 52%, transparent);
     --color-glass-border: color-mix(in srgb, var(--glass-ink) 10%, transparent);
     --color-glass-white: color-mix(in srgb, var(--glass-ink) 16%, transparent);
@@ -73,10 +73,13 @@
     --font-main: 'Nova Flat', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-/* Base Body Reset + Mobile Zoom/Overflow Guard + Universal Tactile Press Physics */
+/* Base Body Reset + Mobile Zoom/Overflow Guard + Native Rubber-Band Overscroll */
 html, body {
     overflow-x: clip;
     touch-action: manipulation;
+    overscroll-behavior-y: auto;
+    overscroll-behavior-x: none;
+    -webkit-overflow-scrolling: touch;
 }
 
 body {

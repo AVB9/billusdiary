@@ -204,4 +204,81 @@ export function AppBootSkeleton() {
     );
 }
 
+export function PlannerSkeleton({ isDesktop = false }) {
+    if (isDesktop) {
+        return (
+            <Stack spacing={2} aria-label="Loading planner">
+                <Box
+                    sx={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                        gap: '10px',
+                    }}
+                >
+                    {Array.from({ length: 28 }).map((_, idx) => (
+                        <GlassPanel
+                            key={idx}
+                            sx={{
+                                p: '12px',
+                                minHeight: '142px',
+                                borderRadius: 'var(--rad-md)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '10px',
+                            }}
+                        >
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <GlassSkeleton
+                                    width={48}
+                                    height={16}
+                                    sx={{ borderRadius: 'var(--rad-pill)' }}
+                                />
+                                <GlassSkeleton width={18} height={18} />
+                            </Box>
+                            <GlassSkeleton width="82%" height={14} />
+                            <GlassSkeleton width="58%" height={14} />
+                        </GlassPanel>
+                    ))}
+                </Box>
+            </Stack>
+        );
+    }
+
+    return (
+        <Stack spacing={2} aria-label="Loading planner">
+            <GlassPanel sx={{ p: '16px', borderRadius: 'var(--rad-lg)' }}>
+                <Box
+                    sx={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(7, 1fr)',
+                        gap: '8px',
+                        justifyItems: 'center',
+                    }}
+                >
+                    {Array.from({ length: 35 }).map((_, idx) => (
+                        <GlassSkeleton key={idx} variant="circular" width={30} height={30} />
+                    ))}
+                </Box>
+            </GlassPanel>
+            <GlassPanel sx={{ p: '18px', minHeight: '128px', borderRadius: '18px' }}>
+                <Stack direction="row" spacing={2} sx={{ alignItems: 'center', height: '100%' }}>
+                    <Stack spacing={1} sx={{ alignItems: 'center', minWidth: '64px' }}>
+                        <GlassSkeleton width={32} height={12} />
+                        <GlassSkeleton width={36} height={32} />
+                    </Stack>
+                    <Stack spacing={1} sx={{ flex: 1 }}>
+                        <GlassSkeleton
+                            width={76}
+                            height={20}
+                            sx={{ borderRadius: 'var(--rad-pill)' }}
+                        />
+                        <GlassSkeleton width="88%" height={16} />
+                        <GlassSkeleton width="62%" height={16} />
+                    </Stack>
+                </Stack>
+            </GlassPanel>
+        </Stack>
+    );
+}
+
 export default GlassSkeleton;

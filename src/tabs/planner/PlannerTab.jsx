@@ -1,244 +1,408 @@
-import React, { useState, useEffect } from 'react';
+// src/tabs/planner/PlannerTab.jsx
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { SET_NAV_VISIBLE_EVENT } from '@layout/BottomNav';
+import GlassPanel from '@ui/GlassPanel';
+import { PlannerSkeleton } from '@ui/Skeleton';
+import { useToast } from '@ui/Toast';
+import { PLANNER_FUTURE_WARNING, usePlanner } from '@/hooks/usePlanner';
+import { useSubjects } from '@/hooks/useSubjects';
+import { getTodayKey } from '@/utils/dates';
+import MonthPickerModal from '@tabs/planner/MonthPickerModal';
+import PlannerDesktop from '@tabs/planner/PlannerDesktop';
+import PlannerMobile from '@tabs/planner/PlannerMobile';
+import PlannerTargetModal from '@tabs/planner/PlannerTargetModal';
+import { generateMonthData } from '@tabs/planner/plannerUtils';
 
-const PlannerTab = () => {
-  const [currentViewDate, setCurrentViewDate] = useState(new Date());
-  const [targets, setTargets] = useState({});
-  const [completed, setCompleted] = useState([]);
-  const [subjects, setSubjects] = useState([]);
-  const [selectedDate, setSelectedDate] = useState(null);
-  const [showModal, setShowModal] = useState(false);
-  const [modalTask, setModalTask] = useState({ topic: '', subjectId: null });
-
-  useEffect(() => {
-    // Initialize currentViewDate to first day of month
-    const date = new Date();
-    date.setDate(1);
-    setCurrentViewDate(date);
-
-    // Load data from localStorage
-    loadData();
-  }, []);
-
-  const loadData = () => {
-    try {
-      const savedTargets = JSON.parse(localStorage.getItem('plannerTargets')) || {};
-      const savedCompleted = JSON.parse(localStorage.getItem('plannerCompleted')) || [];
-      const savedSubjects = JSON.parse(localStorage.getItem('appSubjects')) || [{ id: 'group_default', name: 'General', isDeletable: false, subjects: [] }];
-
-      setTargets(savedTargets);
-      setCompleted(savedCompleted);
-      setSubjects(savedSubjects.flatMap(group => group.subjects || []));
-    } catch (e) {
-      console.error('Error loading planner data:', e);
-    }
-  };
-
-  const saveTargets = (newTargets) => {
-    localStorage.setItem('plannerTargets', JSON.stringify(newTargets));
-    setTargets(newTargets);
-  };
-
-  const saveCompleted = (newCompleted) => {
-    localStorage.setItem('plannerCompleted', JSON.stringify(newCompleted));
-    setCompleted(newCompleted);
-  };
-
-  const getDateKey = (date) => {
-    if (!(date instanceof Date) || isNaN(date)) date = new Date();
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  };
-
-  const generateMonthData = () => {
-    const year = currentViewDate.getFullYear();
-    const month = currentViewDate.getMonth();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    let startDay = new Date(year, month, 1).getDay();
-    if (startDay === 0) startDay = 7;
-
-    const todayObjReal = new Date();
-    todayObjReal.setHours(0, 0, 0, 0);
-    const todayStr = getDateKey(todayObjReal);
-
-    const days = [];
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateObj = new Date(year, month, d);
-      const dateKey = getDateKey(dateObj);
-      const dayTask = targets[dateKey] || null;
-      const isCompleted = completed.includes(dateKey);
-      const isOverdue = (dayTask && !isCompleted && dateObj < todayObjReal);
-      const isFuture = dateObj > todayObjReal;
-
-      let subjectData = null;
-      if (dayTask && dayTask.subjectId) {
-        subjectData = subjects.find(s => s.id === dayTask.subjectId) || null;
-      }
-
-      days.push({
-        dayNum: d,
-        dateObj,
-        dateKey,
-        isToday: dateKey === todayStr,
-        isCompleted,
-        isOverdue,
-        isFuture,
-        hasTask: !!dayTask,
-        taskTopic: dayTask ? dayTask.topic : '',
-        subject: subjectData
-      });
-    }
-
-    return { year, month, startDay, daysInMonth, todayStr, todayObjReal, days };
-  };
-
-  const navigateMonth = (direction) => {
-    const newDate = new Date(currentViewDate);
-    newDate.setMonth(newDate.getMonth() + direction);
-    setCurrentViewDate(newDate);
-  };
-
-  const handleDayClick = (day) => {
-    setSelectedDate(day.dateKey);
-    const existingTask = targets[day.dateKey] || { topic: '', subjectId: null };
-    setModalTask(existingTask);
-    setShowModal(true);
-  };
-
-  const toggleCompletion = (dateKey, dateObj) => {
-    const todayObjReal = new Date();
-    todayObjReal.setHours(0, 0, 0, 0);
-
-    if (!targets[dateKey]) return;
-
-    if (dateObj > todayObjReal) {
-      alert("Cannot complete future tasks!");
-      return;
-    }
-
-    const newCompleted = completed.includes(dateKey)
-      ? completed.filter(id => id !== dateKey)
-      : [...completed, dateKey];
-
-    saveCompleted(newCompleted);
-  };
-
-  const saveTask = () => {
-    const newTargets = { ...targets };
-    if (modalTask.topic.trim()) {
-      newTargets[selectedDate] = modalTask;
-    } else {
-      delete newTargets[selectedDate];
-      // Also remove from completed if task is deleted
-      const newCompleted = completed.filter(id => id !== selectedDate);
-      saveCompleted(newCompleted);
-    }
-    saveTargets(newTargets);
-    setShowModal(false);
-  };
-
-  const deleteTask = () => {
-    const newTargets = { ...targets };
-    delete newTargets[selectedDate];
-    saveTargets(newTargets);
-
-    const newCompleted = completed.filter(id => id !== selectedDate);
-    saveCompleted(newCompleted);
-    setShowModal(false);
-  };
-
-  const monthData = generateMonthData();
-  const monthName = currentViewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-
-  return (
-    <div className="tab-content active" id="tab-planner">
-      <div className="planner-header">
-        <button onClick={() => navigateMonth(-1)}>&lt;</button>
-        <h2>{monthName}</h2>
-        <button onClick={() => navigateMonth(1)}>&gt;</button>
-      </div>
-
-      <div className="calendar-grid">
-        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
-          <div key={day} className="weekday-header">{day}</div>
-        ))}
-
-        {/* Empty cells for days before month starts */}
-        {Array.from({ length: monthData.startDay - 1 }, (_, i) => (
-          <div key={`empty-${i}`} className="day-cell empty"></div>
-        ))}
-
-        {/* Day cells */}
-        {monthData.days.map(day => (
-          <div
-            key={day.dateKey}
-            className={`day-cell ${day.isToday ? 'today' : ''} ${day.isCompleted ? 'completed' : ''} ${day.isOverdue ? 'overdue' : ''} ${day.hasTask ? 'has-task' : ''}`}
-            onClick={() => handleDayClick(day)}
-          >
-            <div className="date-num">{day.dayNum}</div>
-            {day.hasTask && (
-              <div className="task-content">
-                {day.subject && (
-                  <span
-                    className="subject-tag"
-                    style={{
-                      backgroundColor: `color-mix(in srgb, ${day.subject.color} 20%, rgba(30, 30, 30, 0.45))`,
-                      color: day.subject.color,
-                      borderColor: day.subject.color
-                    }}
-                  >
-                    {day.subject.name}
-                  </span>
-                )}
-                <span className="task-topic">{day.taskTopic}</span>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal planner-modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Plan for {selectedDate}</h3>
-
-            <div className="modal-section">
-              <label>Task:</label>
-              <input
-                type="text"
-                value={modalTask.topic}
-                onChange={(e) => setModalTask({ ...modalTask, topic: e.target.value })}
-                placeholder="What do you want to accomplish?"
-              />
-            </div>
-
-            <div className="modal-section">
-              <label>Subject:</label>
-              <select
-                value={modalTask.subjectId || ''}
-                onChange={(e) => setModalTask({ ...modalTask, subjectId: e.target.value || null })}
-              >
-                <option value="">No subject</option>
-                {subjects.map(subject => (
-                  <option key={subject.id} value={subject.id}>{subject.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="modal-buttons">
-              <button onClick={saveTask}>Save</button>
-              {targets[selectedDate] && (
-                <button onClick={deleteTask} className="delete-btn">Delete</button>
-              )}
-              <button onClick={() => setShowModal(false)}>Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+const arrowButtonSx = {
+    color: 'var(--color-text)',
+    fontSize: '1.35rem',
+    lineHeight: 1,
+    width: '32px',
+    height: '32px',
+    padding: 0,
+    flexShrink: 0,
+    backgroundColor: 'transparent',
+    transition: 'color 0.16s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    '&:hover': { backgroundColor: 'transparent' },
+    '@media (hover: hover) and (pointer: fine)': {
+        '&:hover': {
+            color: 'var(--color-primary)',
+            backgroundColor: 'var(--color-glass-bg)',
+        },
+    },
+    '&:active': {
+        color: 'var(--color-primary)',
+        transform: 'scale(0.88)',
+    },
 };
 
-export default PlannerTab;
+export default function PlannerTab({ uid = null, isActive = true }) {
+    const isDesktop = useMediaQuery('(min-width: 768px)');
+    const { groups, getSubjectById } = useSubjects(uid);
+    const { targets, completed, loading, saveTarget, clearTarget, toggleComplete } =
+        usePlanner(uid);
+    const { showToast } = useToast();
+
+    const [viewDate, setViewDate] = useState(() => {
+        const d = new Date();
+        d.setDate(1);
+        return d;
+    });
+    const [selectedDateKey, setSelectedDateKey] = useState(() => getTodayKey());
+    const [editorState, setEditorState] = useState(null); // { dateKey, dateObj }
+    const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
+    const [justCompletedDateKey, setJustCompletedDateKey] = useState(null);
+
+    const scratchTimerRef = useRef(null);
+    const monthSwipeRef = useRef({ startX: 0, isSwiping: false });
+
+    const monthData = useMemo(
+        () => generateMonthData(viewDate, targets, completed, getSubjectById),
+        [viewDate, targets, completed, getSubjectById]
+    );
+
+    // Tuck BottomNav away while editing a target on mobile
+    useEffect(() => {
+        if (!isActive) return undefined;
+        const shouldHideNav = Boolean(editorState && !isDesktop);
+        window.dispatchEvent(
+            new CustomEvent(SET_NAV_VISIBLE_EVENT, {
+                detail: { hidden: shouldHideNav },
+            })
+        );
+        return () => {
+            if (shouldHideNav) {
+                window.dispatchEvent(
+                    new CustomEvent(SET_NAV_VISIBLE_EVENT, {
+                        detail: { hidden: false },
+                    })
+                );
+            }
+        };
+    }, [isActive, editorState, isDesktop]);
+
+    useEffect(() => () => clearTimeout(scratchTimerRef.current), []);
+
+    const handleStepMonth = (delta) => {
+        setViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+    };
+
+    const handleSelectMonth = (year, month) => {
+        setViewDate(new Date(year, month, 1));
+    };
+
+    const handleReturnToday = () => {
+        const now = new Date();
+        setViewDate(new Date(now.getFullYear(), now.getMonth(), 1));
+        setSelectedDateKey(getTodayKey());
+    };
+
+    const handleOpenEditor = (dateKey, dateObj) => {
+        setSelectedDateKey(dateKey);
+        setEditorState({ dateKey, dateObj });
+    };
+
+    const handleSaveTarget = async ({ topic, subjectId }) => {
+        if (!editorState) return;
+        const cleaned = topic.trim();
+        if (!cleaned) {
+            showToast('Enter a target to save', 'warning');
+            return;
+        }
+        const targetKey = editorState.dateKey;
+        setEditorState(null);
+        const res = await saveTarget(targetKey, { topic: cleaned, subjectId });
+        if (!res.ok) showToast(res.error, 'error');
+    };
+
+    const handleClearTarget = async () => {
+        if (!editorState) return;
+        const targetKey = editorState.dateKey;
+        setEditorState(null);
+        const res = await clearTarget(targetKey);
+        if (!res.ok) showToast(res.error, 'error');
+    };
+
+    const handleToggleComplete = async (dateKey) => {
+        const res = await toggleComplete(dateKey);
+        if (!res.ok) {
+            if (res.blockedFuture) showToast(PLANNER_FUTURE_WARNING, 'warning');
+            else if (res.error) showToast(res.error, 'error');
+            return;
+        }
+
+        if (res.completed) {
+            clearTimeout(scratchTimerRef.current);
+            setJustCompletedDateKey(dateKey);
+            if (navigator.vibrate) navigator.vibrate(50);
+            showToast('MUUWWAHAAAA!!!', 'success');
+            scratchTimerRef.current = setTimeout(() => {
+                setJustCompletedDateKey(null);
+            }, 450);
+        } else {
+            setJustCompletedDateKey(null);
+        }
+    };
+
+    const activeEditorTarget = editorState ? targets[editorState.dateKey] || null : null;
+
+    // Unified Fixed Full-Width Blur-Fade Header (matches TodoTab 1:1)
+    const fixedTopHeader =
+        isActive && typeof document !== 'undefined'
+            ? createPortal(
+                  <Box
+                      sx={{
+                          position: 'fixed',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          zIndex: 950,
+                          pointerEvents: 'none',
+                          '&::before': {
+                              content: '""',
+                              position: 'absolute',
+                              inset: 0,
+                              bottom: '-18px',
+                              zIndex: -1,
+                              pointerEvents: 'none',
+                              background:
+                                  'linear-gradient(to bottom, color-mix(in srgb, var(--color-bg) 82%, transparent) 0%, color-mix(in srgb, var(--color-bg) 44%, transparent) 66%, transparent 100%)',
+                              backdropFilter: 'blur(14px)',
+                              WebkitBackdropFilter: 'blur(14px)',
+                              maskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)',
+                              WebkitMaskImage:
+                                  'linear-gradient(to bottom, black 70%, transparent 100%)',
+                          },
+                      }}
+                  >
+                      <Box
+                          sx={{
+                              maxWidth: isDesktop ? 'var(--max-desktop-width)' : '580px',
+                              margin: '0 auto',
+                              px: { xs: '20px', sm: '28px' },
+                              pt: 'calc(18px + env(safe-area-inset-top, 0px))',
+                              pb: '14px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              flexWrap: 'nowrap',
+                              gap: '12px',
+                              pointerEvents: 'auto',
+                          }}
+                      >
+                          <Typography
+                              variant="h4"
+                              sx={{
+                                  fontWeight: 800,
+                                  letterSpacing: '-0.6px',
+                                  color: 'var(--color-text)',
+                              }}
+                          >
+                              Planner
+                          </Typography>
+
+                          {/* Swipeable Month Navigator Pill */}
+                          <GlassPanel
+                              onTouchStart={(e) => {
+                                  const t = e.touches?.[0];
+                                  if (!t) return;
+                                  monthSwipeRef.current = { startX: t.clientX, isSwiping: false };
+                              }}
+                              onTouchMove={(e) => {
+                                  const t = e.touches?.[0];
+                                  if (!t) return;
+                                  if (Math.abs(t.clientX - monthSwipeRef.current.startX) > 10) {
+                                      monthSwipeRef.current.isSwiping = true;
+                                  }
+                              }}
+                              onTouchEnd={(e) => {
+                                  if (!monthSwipeRef.current.isSwiping) return;
+                                  const t = e.changedTouches?.[0];
+                                  if (!t) return;
+                                  const diffX = monthSwipeRef.current.startX - t.clientX;
+                                  if (diffX > 40) handleStepMonth(1);
+                                  else if (diffX < -40) handleStepMonth(-1);
+                                  setTimeout(() => {
+                                      monthSwipeRef.current.isSwiping = false;
+                                  }, 40);
+                              }}
+                              sx={{
+                                  display: 'flex',
+                                  flexDirection: 'row',
+                                  flexWrap: 'nowrap',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  borderRadius: 'var(--rad-pill)',
+                                  padding: '4px 8px',
+                                  minWidth: '164px',
+                                  width: 'fit-content',
+                                  flex: 'none',
+                                  height: 'auto',
+                              }}
+                          >
+                              <IconButton
+                                  size="small"
+                                  type="button"
+                                  disableRipple
+                                  aria-label="Previous month"
+                                  onClick={(e) => {
+                                      e.currentTarget.blur();
+                                      handleStepMonth(-1);
+                                  }}
+                                  sx={arrowButtonSx}
+                              >
+                                  ‹
+                              </IconButton>
+
+                              <Typography
+                                  component="button"
+                                  type="button"
+                                  aria-label="Open month picker"
+                                  onClick={(e) => {
+                                      e.currentTarget.blur();
+                                      if (monthSwipeRef.current.isSwiping) return;
+                                      setIsMonthPickerOpen(true);
+                                  }}
+                                  sx={{
+                                      background: 'none',
+                                      border: 'none',
+                                      padding: '2px 8px',
+                                      fontFamily: 'inherit',
+                                      fontWeight: 800,
+                                      letterSpacing: '0.5px',
+                                      color: 'var(--color-text)',
+                                      fontSize: '0.84rem',
+                                      textTransform: 'uppercase',
+                                      cursor: 'pointer',
+                                      textAlign: 'center',
+                                      whiteSpace: 'nowrap',
+                                      flexGrow: 1,
+                                      transition:
+                                          'color 0.16s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                                      '@media (hover: hover) and (pointer: fine)': {
+                                          '&:hover': { color: 'var(--color-primary)' },
+                                      },
+                                      '&:active': {
+                                          color: 'var(--color-primary)',
+                                          transform: 'scale(0.94)',
+                                      },
+                                  }}
+                              >
+                                  {isDesktop ? monthData.monthLabel : monthData.shortMonthLabel}
+                              </Typography>
+
+                              <IconButton
+                                  size="small"
+                                  type="button"
+                                  disableRipple
+                                  aria-label="Next month"
+                                  onClick={(e) => {
+                                      e.currentTarget.blur();
+                                      handleStepMonth(1);
+                                  }}
+                                  sx={arrowButtonSx}
+                              >
+                                  ›
+                              </IconButton>
+                          </GlassPanel>
+                      </Box>
+                  </Box>,
+                  document.body
+              )
+            : null;
+
+    const bottomBlurMask =
+        isActive && typeof document !== 'undefined'
+            ? createPortal(
+                  <Box
+                      aria-hidden="true"
+                      sx={{
+                          position: 'fixed',
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 'calc(84px + env(safe-area-inset-bottom, 0px))',
+                          pointerEvents: 'none',
+                          zIndex: 900,
+                          background:
+                              'linear-gradient(to top, color-mix(in srgb, var(--color-bg) 76%, transparent) 0%, color-mix(in srgb, var(--color-bg) 32%, transparent) 55%, transparent 100%)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          maskImage: 'linear-gradient(to top, black 46%, transparent 100%)',
+                          WebkitMaskImage: 'linear-gradient(to top, black 46%, transparent 100%)',
+                      }}
+                  />,
+                  document.body
+              )
+            : null;
+
+    return (
+        <Box
+            sx={{
+                px: { xs: '16px', sm: '24px' },
+                pt: 'calc(84px + env(safe-area-inset-top, 0px))',
+                pb: 'calc(110px + var(--safe-bottom))',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px',
+                maxWidth: isDesktop ? 'var(--max-desktop-width)' : '580px',
+                margin: '0 auto',
+            }}
+        >
+            {fixedTopHeader}
+            {bottomBlurMask}
+
+            {loading ? (
+                <PlannerSkeleton isDesktop={isDesktop} />
+            ) : isDesktop ? (
+                <PlannerDesktop
+                    monthData={monthData}
+                    justCompletedDateKey={justCompletedDateKey}
+                    onOpenEditor={handleOpenEditor}
+                    onToggleComplete={handleToggleComplete}
+                />
+            ) : (
+                <PlannerMobile
+                    monthData={monthData}
+                    selectedDateKey={selectedDateKey}
+                    justCompletedDateKey={justCompletedDateKey}
+                    isActive={isActive}
+                    isSheetOpen={Boolean(editorState)}
+                    onSelectDay={setSelectedDateKey}
+                    onOpenEditor={handleOpenEditor}
+                    onToggleComplete={handleToggleComplete}
+                    onStepMonth={handleStepMonth}
+                    onReturnToday={handleReturnToday}
+                />
+            )}
+
+            {/* Keyed by dateKey so draft state resets cleanly on every open without effects */}
+            <PlannerTargetModal
+                key={editorState?.dateKey || 'closed'}
+                isOpen={Boolean(editorState)}
+                dateObj={editorState?.dateObj || null}
+                initialTopic={activeEditorTarget?.topic || ''}
+                initialSubjectId={activeEditorTarget?.subjectId || null}
+                hasExistingTask={Boolean(activeEditorTarget?.topic)}
+                groups={groups}
+                onClose={() => setEditorState(null)}
+                onSave={handleSaveTarget}
+                onClear={handleClearTarget}
+            />
+
+            <MonthPickerModal
+                key={isMonthPickerOpen ? `${monthData.year}-${monthData.month}` : 'closed'}
+                isOpen={isMonthPickerOpen}
+                activeYear={monthData.year}
+                activeMonth={monthData.month}
+                onClose={() => setIsMonthPickerOpen(false)}
+                onSelectMonth={handleSelectMonth}
+            />
+        </Box>
+    );
+}

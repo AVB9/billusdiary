@@ -4,7 +4,6 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
-import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import GlassPanel from '@ui/GlassPanel';
@@ -41,7 +40,7 @@ const styles = {
     },
     folderRow: {
         px: '16px',
-        py: '13px',
+        py: '14px',
         display: 'flex',
         flexDirection: 'column',
         gap: '10px',
@@ -51,7 +50,7 @@ const styles = {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '8px',
-        minHeight: '28px',
+        minHeight: '24px',
     },
     folderTitleBtn: {
         display: 'inline-flex',
@@ -68,6 +67,21 @@ const styles = {
         cursor: 'pointer',
         textAlign: 'left',
         minWidth: 0,
+    },
+    addChip: {
+        height: '32px',
+        borderRadius: 'var(--rad-pill)',
+        backgroundColor: 'transparent',
+        border: '1px dashed color-mix(in srgb, var(--color-primary) 55%, var(--color-glass-border))',
+        color: 'var(--color-primary)',
+        fontWeight: 700,
+        fontSize: '0.8rem',
+        '& .MuiChip-label': { px: '12px' },
+        '@media (hover: hover) and (pointer: fine)': {
+            '&:hover': {
+                backgroundColor: 'color-mix(in srgb, var(--color-primary) 12%, transparent)',
+            },
+        },
     },
     colorSwatchWrap: {
         width: '32px',
@@ -105,15 +119,13 @@ export default function SubjectManager({ uid }) {
     } = useSubjects(uid);
     const { showToast } = useToast();
 
-    // Folder Modal: { mode: 'create' | 'rename', folderId?, name, subjectCount? }
+    // Folder Sheet: { mode: 'create' | 'rename', folderId?, name, subjectCount?, confirmDelete? }
     const [folderModal, setFolderModal] = useState(null);
-    // Subject Modal: { mode: 'add' | 'edit', folderId, targetFolderId, subjectId?, name, color }
+    // Subject Sheet: { mode: 'add' | 'edit', folderId, targetFolderId, subjectId?, name, color, confirmDelete? }
     const [subjectModal, setSubjectModal] = useState(null);
-    // Delete Modal: { kind: 'folder' | 'subject', folderId, subjectId?, title, subtitle }
-    const [deleteModal, setDeleteModal] = useState(null);
 
     const openCreateFolder = () => {
-        setFolderModal({ mode: 'create', name: '' });
+        setFolderModal({ mode: 'create', name: '', confirmDelete: false });
     };
 
     const openEditFolder = (folder) => {
@@ -122,6 +134,7 @@ export default function SubjectManager({ uid }) {
             folderId: folder.id,
             name: folder.name,
             subjectCount: folder.subjects?.length || 0,
+            confirmDelete: false,
         });
     };
 
@@ -146,6 +159,20 @@ export default function SubjectManager({ uid }) {
         });
     };
 
+    const handleDeleteFolderClick = () => {
+        if (!folderModal || folderModal.mode !== 'rename') return;
+        // Inline two-step confirmation right inside the sheet (zero nested modal race)
+        if (!folderModal.confirmDelete) {
+            setFolderModal((prev) => ({ ...prev, confirmDelete: true }));
+            return;
+        }
+        const folderId = folderModal.folderId;
+        setFolderModal(null);
+        deleteFolder(folderId).then((result) => {
+            if (!result.ok) showToast(result.error, 'error');
+        });
+    };
+
     const openAddSubject = (folderId = DEFAULT_FOLDER_ID) => {
         setSubjectModal({
             mode: 'add',
@@ -153,6 +180,7 @@ export default function SubjectManager({ uid }) {
             targetFolderId: folderId,
             name: '',
             color: SUBJECT_COLOR_PALETTE[0],
+            confirmDelete: false,
         });
     };
 
@@ -164,6 +192,7 @@ export default function SubjectManager({ uid }) {
             subjectId: subject.id,
             name: subject.name,
             color: subject.color || SUBJECT_COLOR_PALETTE[0],
+            confirmDelete: false,
         });
     };
 
@@ -195,51 +224,23 @@ export default function SubjectManager({ uid }) {
         });
     };
 
-    const requestDeleteFolder = (folderId, name, count = 0) => {
-        const subtitle =
-            count > 0
-                ? `Delete "${name}" and its ${count} ${count === 1 ? 'subject' : 'subjects'}?`
-                : `Delete the "${name}" folder?`;
-
-        setFolderModal(null);
-        setDeleteModal({
-            kind: 'folder',
-            folderId,
-            title: 'Delete Folder',
-            subtitle,
-        });
-    };
-
-    const requestDeleteSubject = (folderId, subject) => {
+    const handleDeleteSubjectClick = () => {
+        if (!subjectModal || subjectModal.mode !== 'edit') return;
+        if (!subjectModal.confirmDelete) {
+            setSubjectModal((prev) => ({ ...prev, confirmDelete: true }));
+            return;
+        }
+        const { folderId, subjectId } = subjectModal;
         setSubjectModal(null);
-        setDeleteModal({
-            kind: 'subject',
-            folderId,
-            subjectId: subject.id,
-            title: 'Delete Subject',
-            subtitle: `Remove "${subject.name}" from your subjects?`,
-        });
-    };
-
-    const handleConfirmDelete = () => {
-        if (!deleteModal) return;
-        const payload = { ...deleteModal };
-        setDeleteModal(null);
-
-        const op =
-            payload.kind === 'folder'
-                ? deleteFolder(payload.folderId)
-                : deleteSubject(payload.folderId, payload.subjectId);
-
-        op.then((result) => {
+        deleteSubject(folderId, subjectId).then((result) => {
             if (!result.ok) showToast(result.error, 'error');
         });
     };
 
     return (
-        <Box>
+        <Box id="settings-subjects-section" sx={{ scrollMarginTop: '24px' }}>
             <Box sx={styles.sectionHeaderRow}>
-                <Typography sx={styles.sectionCaption}>Subjects</Typography>
+                <Typography sx={styles.sectionCaption}>Subjects & Folders</Typography>
                 <Button
                     size="small"
                     variant="text"
@@ -294,16 +295,16 @@ export default function SubjectManager({ uid }) {
                                                 >
                                                     {folder.name}
                                                 </Box>
-                                                <Box
+                                                <Typography
                                                     component="span"
                                                     sx={{
-                                                        fontSize: '0.9rem',
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 700,
                                                         color: 'var(--color-text-muted)',
-                                                        lineHeight: 1,
                                                     }}
                                                 >
-                                                    ›
-                                                </Box>
+                                                    Edit ›
+                                                </Typography>
                                             </Box>
                                         ) : (
                                             <Typography
@@ -317,63 +318,50 @@ export default function SubjectManager({ uid }) {
                                             </Typography>
                                         )}
 
-                                        <IconButton
-                                            size="small"
-                                            aria-label={`Add subject to ${folder.name}`}
-                                            onClick={() => openAddSubject(folder.id)}
-                                            sx={{
-                                                width: '28px',
-                                                height: '28px',
-                                                color: 'var(--color-primary)',
-                                                backgroundColor: 'var(--color-glass-bg)',
-                                                fontSize: '1.1rem',
-                                                fontWeight: 700,
-                                                '&:hover': {
-                                                    backgroundColor: 'var(--color-glass-white)',
-                                                },
-                                            }}
-                                        >
-                                            +
-                                        </IconButton>
-                                    </Box>
-
-                                    {subjects.length === 0 ? (
                                         <Typography
                                             sx={{
-                                                fontSize: '0.78rem',
+                                                fontSize: '0.72rem',
+                                                fontWeight: 700,
                                                 color: 'var(--color-text-muted)',
                                             }}
                                         >
-                                            Tap + to add a subject
+                                            {subjects.length}{' '}
+                                            {subjects.length === 1 ? 'subject' : 'subjects'}
                                         </Typography>
-                                    ) : (
-                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                                            {subjects.map((subject) => (
-                                                <Chip
-                                                    key={subject.id}
-                                                    label={subject.name}
-                                                    onClick={() =>
-                                                        openEditSubject(folder.id, subject)
-                                                    }
-                                                    sx={{
-                                                        height: '32px',
-                                                        borderRadius: 'var(--rad-pill)',
-                                                        backgroundColor: `color-mix(in srgb, ${subject.color} 18%, var(--color-glass-bg))`,
-                                                        border: `1px solid color-mix(in srgb, ${subject.color} 42%, var(--color-glass-border))`,
-                                                        color: 'var(--color-text)',
-                                                        fontWeight: 600,
-                                                        fontSize: '0.82rem',
-                                                        '& .MuiChip-label': {
-                                                            px: '12px',
-                                                        },
+                                    </Box>
+
+                                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                                        {subjects.map((subject) => (
+                                            <Chip
+                                                key={subject.id}
+                                                label={subject.name}
+                                                onClick={() => openEditSubject(folder.id, subject)}
+                                                sx={{
+                                                    height: '32px',
+                                                    borderRadius: 'var(--rad-pill)',
+                                                    backgroundColor: `color-mix(in srgb, ${subject.color} 18%, var(--color-glass-bg))`,
+                                                    border: `1px solid color-mix(in srgb, ${subject.color} 42%, var(--color-glass-border))`,
+                                                    color: 'var(--color-text)',
+                                                    fontWeight: 600,
+                                                    fontSize: '0.82rem',
+                                                    '& .MuiChip-label': {
+                                                        px: '12px',
+                                                    },
+                                                    '@media (hover: hover) and (pointer: fine)': {
                                                         '&:hover': {
                                                             backgroundColor: `color-mix(in srgb, ${subject.color} 26%, var(--color-glass-bg))`,
                                                         },
-                                                    }}
-                                                />
-                                            ))}
-                                        </Box>
-                                    )}
+                                                    },
+                                                }}
+                                            />
+                                        ))}
+
+                                        <Chip
+                                            label="+ Add Subject"
+                                            onClick={() => openAddSubject(folder.id)}
+                                            sx={styles.addChip}
+                                        />
+                                    </Box>
                                 </Box>
                             </Fragment>
                         );
@@ -389,47 +377,59 @@ export default function SubjectManager({ uid }) {
                     mt: '6px',
                 }}
             >
-                Tap a subject chip to edit or delete. Tap custom folder names to rename.
+                Tap any subject to edit or delete it. Use folders to group subjects by term or goal.
             </Typography>
 
-            {/* Folder Create / Edit Modal */}
+            {/* Folder Create / Edit Sheet */}
             <SystemModal
                 isOpen={Boolean(folderModal)}
                 onClose={() => setFolderModal(null)}
                 onConfirm={handleConfirmFolder}
                 title={folderModal?.mode === 'create' ? 'New Folder' : 'Edit Folder'}
-                subtitle="Group related subjects together."
+                subtitle={
+                    folderModal?.confirmDelete
+                        ? `Tap "Confirm Delete" to remove "${folderModal.name}"${
+                              folderModal.subjectCount > 0
+                                  ? ` and its ${folderModal.subjectCount} ${
+                                        folderModal.subjectCount === 1 ? 'subject' : 'subjects'
+                                    }`
+                                  : ''
+                          }.`
+                        : 'Group related subjects together.'
+                }
                 confirmText={folderModal?.mode === 'create' ? 'Create' : 'Save'}
                 customLeftAction={
                     folderModal?.mode === 'rename' ? (
                         <SecondaryButton
                             size="small"
-                            onClick={() =>
-                                requestDeleteFolder(
-                                    folderModal.folderId,
-                                    folderModal.name,
-                                    folderModal.subjectCount
-                                )
-                            }
+                            onClick={handleDeleteFolderClick}
                             sx={{
-                                color: 'var(--color-danger)',
-                                backgroundColor: 'var(--color-danger-bg)',
+                                color: folderModal.confirmDelete
+                                    ? 'var(--color-text)'
+                                    : 'var(--color-danger)',
+                                backgroundColor: folderModal.confirmDelete
+                                    ? 'var(--color-danger)'
+                                    : 'var(--color-danger-bg)',
                                 border: '1px solid var(--color-danger-border)',
+                                fontWeight: 700,
                             }}
                         >
-                            Delete
+                            {folderModal.confirmDelete ? 'Confirm Delete' : 'Delete'}
                         </SecondaryButton>
                     ) : null
                 }
             >
                 <GlassInput
-                    autoFocus
-                    type="text"
+                    name="billu-folder-label"
                     maxLength={32}
-                    placeholder="e.g. Semester 4, Work..."
+                    placeholder="e.g. school, drawing..."
                     value={folderModal?.name || ''}
                     onChange={(e) =>
-                        setFolderModal((prev) => ({ ...prev, name: e.target.value }))
+                        setFolderModal((prev) => ({
+                            ...prev,
+                            name: e.target.value,
+                            confirmDelete: false,
+                        }))
                     }
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') handleConfirmFolder();
@@ -437,44 +437,51 @@ export default function SubjectManager({ uid }) {
                 />
             </SystemModal>
 
-            {/* Subject Add / Edit Modal */}
+            {/* Subject Add / Edit Sheet */}
             <SystemModal
                 isOpen={Boolean(subjectModal)}
                 onClose={() => setSubjectModal(null)}
                 onConfirm={handleConfirmSubject}
                 title={subjectModal?.mode === 'add' ? 'Add Subject' : 'Edit Subject'}
-                subtitle="Pick a name, color, and folder."
+                subtitle={
+                    subjectModal?.confirmDelete
+                        ? `Tap "Confirm Delete" to permanently remove "${subjectModal.name}".`
+                        : 'Pick a name, color, and folder.'
+                }
                 confirmText={subjectModal?.mode === 'add' ? 'Add' : 'Save'}
                 customLeftAction={
                     subjectModal?.mode === 'edit' ? (
                         <SecondaryButton
                             size="small"
-                            onClick={() =>
-                                requestDeleteSubject(subjectModal.folderId, {
-                                    id: subjectModal.subjectId,
-                                    name: subjectModal.name,
-                                })
-                            }
+                            onClick={handleDeleteSubjectClick}
                             sx={{
-                                color: 'var(--color-danger)',
-                                backgroundColor: 'var(--color-danger-bg)',
+                                color: subjectModal.confirmDelete
+                                    ? 'var(--color-text)'
+                                    : 'var(--color-danger)',
+                                backgroundColor: subjectModal.confirmDelete
+                                    ? 'var(--color-danger)'
+                                    : 'var(--color-danger-bg)',
                                 border: '1px solid var(--color-danger-border)',
+                                fontWeight: 700,
                             }}
                         >
-                            Delete
+                            {subjectModal.confirmDelete ? 'Confirm Delete' : 'Delete'}
                         </SecondaryButton>
                     ) : null
                 }
             >
                 <Stack spacing={2}>
                     <GlassInput
-                        autoFocus
-                        type="text"
+                        name="billu-subject-label"
                         maxLength={32}
-                        placeholder="e.g. Calculus, Physics..."
+                        placeholder="e.g. phillo, calligraphy..."
                         value={subjectModal?.name || ''}
                         onChange={(e) =>
-                            setSubjectModal((prev) => ({ ...prev, name: e.target.value }))
+                            setSubjectModal((prev) => ({
+                                ...prev,
+                                name: e.target.value,
+                                confirmDelete: false,
+                            }))
                         }
                         onKeyDown={(e) => {
                             if (e.key === 'Enter') handleConfirmSubject();
@@ -569,26 +576,6 @@ export default function SubjectManager({ uid }) {
                         </Box>
                     )}
                 </Stack>
-            </SystemModal>
-
-            {/* Delete Confirmation Modal */}
-            <SystemModal
-                isOpen={Boolean(deleteModal)}
-                onClose={() => setDeleteModal(null)}
-                onConfirm={handleConfirmDelete}
-                title={deleteModal?.title || 'Confirm Delete'}
-                subtitle={deleteModal?.subtitle}
-                confirmText="Delete"
-            >
-                <Typography
-                    sx={{
-                        fontSize: '0.85rem',
-                        color: 'var(--color-text-muted)',
-                        textAlign: 'center',
-                    }}
-                >
-                    This action cannot be undone.
-                </Typography>
             </SystemModal>
         </Box>
     );

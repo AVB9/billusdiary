@@ -14,6 +14,7 @@ export default function SubjectTray({
     groups = [],
     selectedSubjectId = null,
     onSelectSubject,
+    onAddSubject = null,
     layout = 'brick',
     allowDeselect = true,
     includeNonePill = false,
@@ -21,6 +22,17 @@ export default function SubjectTray({
     emptyText = 'No subjects in folder',
     preserveFocus = false,
 }) {
+    const handleGoAddSubject = () => {
+        if (onAddSubject) {
+            onAddSubject();
+            return;
+        }
+        window.dispatchEvent(
+            new CustomEvent('BILLU_NAVIGATE_TAB', {
+                detail: { tabId: 'settings', sectionId: 'settings-subjects-section' },
+            })
+        );
+    };
     const [activeFolderId, setActiveFolderId] = useState(null);
 
     const safeGroups = useMemo(
@@ -143,15 +155,12 @@ export default function SubjectTray({
             })}
 
             {!hasAnyContent && (
-                <Typography
-                    sx={{
-                        fontSize: '0.8rem',
-                        color: 'var(--color-text-muted)',
-                        px: 1,
-                    }}
-                >
-                    No subjects yet
-                </Typography>
+                <Pill
+                    label="+ Add Subject"
+                    isDashed
+                    customColor="var(--color-primary)"
+                    onClick={handleGoAddSubject}
+                />
             )}
         </PillTray>
     );

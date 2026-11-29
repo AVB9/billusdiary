@@ -101,6 +101,33 @@ export default function App() {
         setActiveIndex(newIndex);
     };
 
+    // Cross-tab navigation event (e.g., "+ Add Subject" in Todo jumps straight to Settings -> Subjects)
+    useEffect(() => {
+        const handleNavigateTab = (e) => {
+            const { tabId, sectionId } = e.detail || {};
+            if (!tabId) return;
+            const targetIdx = navConfig.indexOf(tabId);
+            if (targetIdx === -1) return;
+
+            scrollPositions.current[activeIndex] = window.scrollY;
+            setActiveIndex(targetIdx);
+
+            if (sectionId) {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        const el = document.getElementById(sectionId);
+                        if (el) {
+                            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+                    });
+                });
+            }
+        };
+
+        window.addEventListener('BILLU_NAVIGATE_TAB', handleNavigateTab);
+        return () => window.removeEventListener('BILLU_NAVIGATE_TAB', handleNavigateTab);
+    }, [activeIndex, navConfig]);
+
     useEffect(() => {
         if (!user) return;
         // Look up by dynamic ID string instead of fixed position

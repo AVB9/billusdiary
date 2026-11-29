@@ -59,6 +59,7 @@ export default function TodoTab({ uid = null, isActive = true }) {
     const [editingTaskId, setEditingTaskId] = useState(null);
     const [isDraggingTask, setIsDraggingTask] = useState(false);
     const [isNavVisible, setIsNavVisible] = useState(true);
+    const [keyboardOffset, setKeyboardOffset] = useState(0);
 
     const swipeStartRef = useRef(null);
     const composerDockRef = useRef(null);
@@ -104,10 +105,10 @@ export default function TodoTab({ uid = null, isActive = true }) {
         return () => window.removeEventListener(NAV_VISIBILITY_EVENT, onNavVisibility);
     }, []);
 
-    // Tuck BottomNav away while typing or editing on active Todo tab
+    // Tuck BottomNav away while typing, editing, or dragging a task on active Todo tab
     useEffect(() => {
         if (!isActive) return undefined;
-        const shouldHideNav = Boolean(isTrayOpen || editingTaskId);
+        const shouldHideNav = Boolean(isTrayOpen || editingTaskId || isDraggingTask);
         window.dispatchEvent(
             new CustomEvent(SET_NAV_VISIBLE_EVENT, {
                 detail: { hidden: shouldHideNav },
@@ -122,7 +123,7 @@ export default function TodoTab({ uid = null, isActive = true }) {
                 );
             }
         };
-    }, [isActive, isTrayOpen, editingTaskId]);
+    }, [isActive, isTrayOpen, editingTaskId, isDraggingTask]);
 
     // Close slide-up brick subject tray when tapping outside the floating pill dock
     useEffect(() => {
@@ -213,21 +214,30 @@ export default function TodoTab({ uid = null, isActive = true }) {
                             document.querySelectorAll('[data-mobile-subject-header="true"]')
                         ).find((el) => el.getAttribute('data-subject-id') === attr) || null;
                 }
-                if (!targetEl) return;
+
+                // Empty list or empty subject: keep viewport anchored at top so added tasks stay visible
+                if (!targetEl) {
+                    if (window.scrollY > 0) {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                    return;
+                }
 
                 const rect = targetEl.getBoundingClientRect();
                 const dockRect = composerDockRef.current?.getBoundingClientRect();
                 const trayRect = subjectTrayRef.current?.getBoundingClientRect();
                 const trayVisible = Boolean(trayRect && trayRect.height > 0);
-                const uiTopEdge = trayVisible
+                const measuredTop = trayVisible
                     ? Math.min(dockRect ? dockRect.top : trayRect.top, trayRect.top)
                     : dockRect
                       ? dockRect.top
                       : window.innerHeight - 140;
+                const vvHeight = window.visualViewport?.height || window.innerHeight;
+                const uiTopEdge = Math.min(measuredTop, vvHeight - 72);
 
-                const delta = rect.bottom - uiTopEdge + 18;
-                if (Math.abs(delta) > 4) {
-                    window.scrollBy({ top: delta, behavior: 'smooth' });
+                const desiredScrollY = Math.max(0, window.scrollY + (rect.bottom - uiTopEdge + 18));
+                if (Math.abs(desiredScrollY - window.scrollY) > 4 || rect.top < 20) {
+                    window.scrollTo({ top: desiredScrollY, behavior: 'smooth' });
                 }
                 return;
             }
@@ -266,6 +276,41 @@ export default function TodoTab({ uid = null, isActive = true }) {
             scrollTimerRef.current = setTimeout(performScroll, delay);
         }
     };
+
+    const scrollToSubjectBottomRef = useRef(scrollToSubjectBottom);
+    useEffect(() => {
+        scrollToSubjectBottomRef.current = scrollToSubjectBottom;
+    });
+
+    // Sync with mobile soft keyboard (iOS Safari visualViewport pan + Android resizes-content):
+    // Keep the floating composer seated directly above the keyboard and prevent short/empty lists
+    // from getting pushed above the top of the viewport.
+    useEffect(() => {
+        if (!isActive || !isTrayOpen || isDesktop) return undefined;
+        const vv = window.visualViewport;
+        if (!vv) return undefined;
+
+        const syncKeyboardViewport = () => {
+            const offset = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+            setKeyboardOffset(offset);
+            if (vv.offsetTop > 0) {
+                const docScrollable = document.documentElement.scrollHeight - vv.height;
+                if (docScrollable <= 40) {
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                }
+            }
+            scrollToSubjectBottomRef.current?.(selectedSubjectId, 20);
+        };
+
+        syncKeyboardViewport();
+        vv.addEventListener('resize', syncKeyboardViewport);
+        vv.addEventListener('scroll', syncKeyboardViewport);
+        return () => {
+            vv.removeEventListener('resize', syncKeyboardViewport);
+            vv.removeEventListener('scroll', syncKeyboardViewport);
+            setKeyboardOffset(0);
+        };
+    }, [isActive, isTrayOpen, isDesktop, selectedSubjectId]);
 
     const handleCopyDayTasks = async () => {
         if (tasks.length === 0) return;
@@ -390,12 +435,16 @@ export default function TodoTab({ uid = null, isActive = true }) {
         }
     };
 
-    // Anchored strictly above BottomNav (bottom: 30px + ~66px height + 14px gap = 110px)
-    // and glides smoothly down to 20px when BottomNav hides on scroll or input focus.
+    // Anchored strictly above BottomNav (12px bottom + ~64px nav + 12px gap = 88px on mobile)
+    // and glides smoothly down to 14px (or directly above the iOS visual keyboard) when typing.
     const composerBottom =
-        isNavVisible && !isTrayOpen
-            ? 'calc(110px + var(--safe-bottom))'
-            : 'calc(20px + var(--safe-bottom))';
+        isTrayOpen && !isDesktop && keyboardOffset > 0
+            ? `${keyboardOffset + 12}px`
+            : isNavVisible && !isTrayOpen
+              ? isDesktop
+                  ? '102px'
+                  : 'calc(88px + env(safe-area-inset-bottom, 0px))'
+              : 'calc(14px + env(safe-area-inset-bottom, 0px))';
 
     const floatingDock =
         isActive && typeof document !== 'undefined'
@@ -442,10 +491,15 @@ export default function TodoTab({ uid = null, isActive = true }) {
                               position: 'fixed',
                               bottom: composerBottom,
                               left: '50%',
-                              transform: 'translateX(-50%)',
+                              transform: isDraggingTask
+                                  ? 'translateX(-50%) translateY(120px)'
+                                  : 'translateX(-50%) translateY(0)',
+                              opacity: isDraggingTask ? 0 : 1,
+                              pointerEvents: isDraggingTask ? 'none' : 'auto',
                               width: 'min(calc(100vw - 28px), 520px)',
                               zIndex: 1005,
-                              transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                              transition:
+                                  'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.24s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease',
                           }}
                       >
                           {/* Bare floating brick-pattern Subject Pills (NO outer rectangle) */}
@@ -470,6 +524,18 @@ export default function TodoTab({ uid = null, isActive = true }) {
                                   onSelectSubject={(id) => {
                                       setSelectedSubjectId(id);
                                       scrollToSubjectBottom(id, 0);
+                                  }}
+                                  onAddSubject={() => {
+                                      inputRef.current?.blur?.();
+                                      setIsTrayOpen(false);
+                                      window.dispatchEvent(
+                                          new CustomEvent('BILLU_NAVIGATE_TAB', {
+                                              detail: {
+                                                  tabId: 'settings',
+                                                  sectionId: 'settings-subjects-section',
+                                              },
+                                          })
+                                      );
                                   }}
                                   layout="brick"
                                   preserveFocus
@@ -497,7 +563,7 @@ export default function TodoTab({ uid = null, isActive = true }) {
                                       ref={inputRef}
                                       name="billu-task-composer"
                                       maxLength={240}
-                                      placeholder="Add a task..."
+                                      placeholder="Padhai Wadhai"
                                       enterKeyHint="send"
                                       value={newTaskText}
                                       onFocus={() => {
@@ -561,72 +627,137 @@ export default function TodoTab({ uid = null, isActive = true }) {
               )
             : null;
 
+    const bottomBlurMask =
+        isActive && typeof document !== 'undefined'
+            ? createPortal(
+                  <Box
+                      aria-hidden="true"
+                      sx={{
+                          position: 'fixed',
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 'calc(92px + env(safe-area-inset-bottom, 0px))',
+                          pointerEvents: 'none',
+                          zIndex: 900,
+                          background:
+                              'linear-gradient(to top, color-mix(in srgb, var(--color-bg) 76%, transparent) 0%, color-mix(in srgb, var(--color-bg) 32%, transparent) 55%, transparent 100%)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          maskImage: 'linear-gradient(to top, black 46%, transparent 100%)',
+                          WebkitMaskImage: 'linear-gradient(to top, black 46%, transparent 100%)',
+                      }}
+                  />,
+                  document.body
+              )
+            : null;
+
+    const fixedTopHeader =
+        isActive && typeof document !== 'undefined'
+            ? createPortal(
+                  <Box
+                      data-no-date-swipe="true"
+                      sx={{
+                          position: 'fixed',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          zIndex: 950,
+                          pointerEvents: 'none',
+                          '&::before': {
+                              content: '""',
+                              position: 'absolute',
+                              inset: 0,
+                              bottom: '-18px',
+                              zIndex: -1,
+                              pointerEvents: 'none',
+                              background:
+                                  'linear-gradient(to bottom, color-mix(in srgb, var(--color-bg) 82%, transparent) 0%, color-mix(in srgb, var(--color-bg) 44%, transparent) 66%, transparent 100%)',
+                              backdropFilter: 'blur(14px)',
+                              WebkitBackdropFilter: 'blur(14px)',
+                              maskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)',
+                              WebkitMaskImage:
+                                  'linear-gradient(to bottom, black 70%, transparent 100%)',
+                          },
+                      }}
+                  >
+                      <Box
+                          sx={{
+                              maxWidth: isDesktop ? 'var(--max-desktop-width)' : '580px',
+                              margin: '0 auto',
+                              px: { xs: '20px', sm: '28px' },
+                              pt: 'calc(18px + env(safe-area-inset-top, 0px))',
+                              pb: '14px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              flexWrap: 'nowrap',
+                              gap: '12px',
+                              pointerEvents: 'auto',
+                          }}
+                      >
+                          <Box
+                              component="button"
+                              type="button"
+                              aria-label="Copy day tasks to clipboard"
+                              title="Tap to copy day's tasks"
+                              onClick={handleCopyDayTasks}
+                              sx={{
+                                  background: 'none',
+                                  border: 'none',
+                                  padding: 0,
+                                  margin: 0,
+                                  cursor: tasks.length > 0 ? 'pointer' : 'default',
+                                  transition: 'transform 0.12s ease',
+                                  '&:active':
+                                      tasks.length > 0 ? { transform: 'scale(0.92)' } : undefined,
+                              }}
+                          >
+                              <Typography
+                                  variant="h4"
+                                  sx={{
+                                      fontWeight: 800,
+                                      letterSpacing: '-0.6px',
+                                      color: 'var(--color-text)',
+                                  }}
+                              >
+                                  Todo
+                              </Typography>
+                          </Box>
+
+                          <Box data-no-date-swipe="true">
+                              <DatePicker
+                                  value={currentDate}
+                                  onChange={(nextDate) => {
+                                      if (nextDate) {
+                                          setCurrentDate(nextDate);
+                                          window.scrollTo({ top: 0, behavior: 'instant' });
+                                      }
+                                  }}
+                              />
+                          </Box>
+                      </Box>
+                  </Box>,
+                  document.body
+              )
+            : null;
+
     return (
         <Box
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             sx={{
                 px: { xs: '16px', sm: '24px' },
-                pt: '24px',
+                pt: 'calc(84px + env(safe-area-inset-top, 0px))',
                 pb: 'calc(185px + var(--safe-bottom))',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '20px',
+                gap: '12px',
                 maxWidth: isDesktop ? 'var(--max-desktop-width)' : '580px',
                 margin: '0 auto',
             }}
         >
-            {/* Header: Tap Todo title to copy tasks (GOS-CodeBase) + Date Pill */}
-            <Box
-                sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: '12px',
-                    px: '4px',
-                }}
-            >
-                <Box
-                    component="button"
-                    type="button"
-                    aria-label="Copy day tasks to clipboard"
-                    title="Tap to copy day's tasks"
-                    onClick={handleCopyDayTasks}
-                    sx={{
-                        background: 'none',
-                        border: 'none',
-                        padding: 0,
-                        margin: 0,
-                        cursor: tasks.length > 0 ? 'pointer' : 'default',
-                        transition: 'transform 0.12s ease',
-                        '&:active': tasks.length > 0 ? { transform: 'scale(0.92)' } : undefined,
-                    }}
-                >
-                    <Typography
-                        variant="h4"
-                        sx={{
-                            fontWeight: 800,
-                            letterSpacing: '-0.6px',
-                            color: 'var(--color-text)',
-                        }}
-                    >
-                        Todo
-                    </Typography>
-                </Box>
-
-                <Box data-no-date-swipe="true">
-                    <DatePicker
-                        value={currentDate}
-                        onChange={(nextDate) => {
-                            if (nextDate) {
-                                setCurrentDate(nextDate);
-                                window.scrollTo({ top: 0, behavior: 'instant' });
-                            }
-                        }}
-                    />
-                </Box>
-            </Box>
+            {fixedTopHeader}
 
             {/* Main Task List / Kanban */}
             {loading && tasks.length === 0 ? (
@@ -671,6 +802,7 @@ export default function TodoTab({ uid = null, isActive = true }) {
                 />
             )}
 
+            {bottomBlurMask}
             {floatingDock}
         </Box>
     );

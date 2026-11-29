@@ -10,8 +10,8 @@
     --color-primary: #ff3b3b;
     
     /* Glass & Alpha Colors */
-    --color-glass-bg: rgba(30, 30, 30, 0.45);
-    --color-glass-tint: rgba(10, 10, 10, 0.45);
+    --color-glass-bg: rgba(10, 10, 10, 0.52);
+    --color-glass-tint: rgba(10, 10, 10, 0.52);
     --color-glass-border: rgba(255, 255, 255, 0.08);
     --color-glass-white: rgba(255, 255, 255, 0.15);
     --color-danger: #ff5252;
@@ -77,12 +77,14 @@ input, textarea {
     color: var(--color-text);
 }
 
-/* 1. STANDARD DOCUMENT SCROLL (Restored) */
+/* 1. STANDARD DOCUMENT SCROLL (Native rubber-band vertical bounce enabled) */
 html, body {
     margin: 0;
     padding: 0;
     min-height: 100%;
-    overscroll-behavior: none; /* Keeps native bounce away */
+    overscroll-behavior-y: auto;
+    overscroll-behavior-x: none;
+    -webkit-overflow-scrolling: touch;
 }
 
 /* 2. STANDARD WRAPPER */
@@ -180,7 +182,8 @@ body {
     background-color: var(--color-bg); 
     color: var(--color-text); 
     font-family: var(--font-main); 
-    overscroll-behavior: none; 
+    overscroll-behavior-y: auto;
+    overscroll-behavior-x: none;
 }
 h1, h2, h3 { color: var(--color-text); }
 button, input, textarea, select { font-family: inherit; font-size: 16px; }
@@ -203,8 +206,6 @@ input, textarea { appearance: none; -webkit-appearance: none; }
 
 .app-tab { 
     padding: var(--pad-lg) var(--pad-md) var(--nav-height) var(--pad-md); 
-    animation: tabEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    will-change: transform, opacity, filter;
 }
 
 @keyframes tabEnter {
