@@ -150,15 +150,14 @@ export default function SystemModal({
 
             <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 2.5 }} />
 
-            {/* 2. MODAL CONTENT */}
+            {/* 2. MODAL CONTENT (Global 3-rule scroll: custom bar + edge fade + dead space) */}
             <Box
+                className="billu-scroll"
                 sx={{
                     width: '100%',
                     minWidth: 0,
                     boxSizing: 'border-box',
-                    mb: 2.5,
-                    overflowY: 'auto',
-                    overflowX: 'hidden',
+                    mb: 2,
                     maxHeight: '58vh',
                 }}
             >
@@ -191,11 +190,11 @@ export default function SystemModal({
                 onClose={onClose}
                 onOpen={() => {}}
                 disableSwipeToOpen
-                disableBackdropTransition={!iOS}
+                disableBackdropTransition={false}
                 disableDiscovery={iOS}
                 disableAutoFocus
                 disableRestoreFocus
-                transitionDuration={{ enter: 240, exit: 180 }}
+                transitionDuration={{ enter: 260, exit: 200 }}
                 ModalProps={{ keepMounted: false }}
                 slotProps={{
                     backdrop: { sx: backdropSx },

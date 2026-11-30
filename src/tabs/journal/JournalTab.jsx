@@ -490,56 +490,59 @@ export default function JournalTab({ uid = null, isActive = true }) {
             ) : (
                 <>
                     {/* 1. FREE, BORDERLESS AUTO-EXPANDING JOURNAL CANVAS (natural reading font) */}
-                    <Box
-                        ref={textareaRef}
-                        component="textarea"
-                        rows={1}
-                        name="billu-journal-entry"
-                        autoComplete="off"
-                        autoCorrect="on"
-                        data-lpignore="true"
-                        data-1p-ignore="true"
-                        data-form-type="other"
-                        placeholder="What are you meowndering today?"
-                        value={activeContent}
-                        onFocus={() => setIsFocused(true)}
-                        onBlur={() => {
-                            setIsFocused(false);
-                            flushPendingSync();
-                        }}
-                        onChange={handleContentChange}
-                        sx={{
-                            width: '100%',
-                            minHeight: isDesktop ? '180px' : '150px',
-                            background: 'transparent',
-                            border: 'none',
-                            outline: 'none',
-                            resize: 'none',
-                            overflow: 'hidden',
-                            color: 'var(--color-text)',
-                            caretColor: 'var(--color-primary)',
-                            fontFamily:
-                                '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif',
-                            fontSize: { xs: '1.05rem', sm: '1.1rem' },
-                            fontWeight: 400,
-                            lineHeight: 1.75,
-                            letterSpacing: '0.01em',
-                            p: 0,
-                            m: 0,
-                            '&::placeholder': {
-                                color: 'var(--color-text-muted)',
-                                fontStyle: 'italic',
-                                opacity: 0.65,
-                            },
-                        }}
-                    />
+                    <Box sx={{ flex: 1, minHeight: isDesktop ? '180px' : '150px' }}>
+                        <Box
+                            ref={textareaRef}
+                            component="textarea"
+                            rows={1}
+                            name="billu-journal-entry"
+                            autoComplete="off"
+                            autoCorrect="on"
+                            data-lpignore="true"
+                            data-1p-ignore="true"
+                            data-form-type="other"
+                            placeholder="What are you meowndering today?"
+                            value={activeContent}
+                            onFocus={() => setIsFocused(true)}
+                            onBlur={() => {
+                                setIsFocused(false);
+                                flushPendingSync();
+                            }}
+                            onChange={handleContentChange}
+                            sx={{
+                                width: '100%',
+                                minHeight: isDesktop ? '180px' : '150px',
+                                background: 'transparent',
+                                border: 'none',
+                                outline: 'none',
+                                resize: 'none',
+                                overflow: 'hidden',
+                                color: 'var(--color-text)',
+                                caretColor: 'var(--color-primary)',
+                                fontFamily:
+                                    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif',
+                                fontSize: { xs: '1.05rem', sm: '1.1rem' },
+                                fontWeight: 400,
+                                lineHeight: 1.75,
+                                letterSpacing: '0.01em',
+                                p: 0,
+                                m: 0,
+                                '&::placeholder': {
+                                    color: 'var(--color-text-muted)',
+                                    fontStyle: 'italic',
+                                    opacity: 0.65,
+                                },
+                            }}
+                        />
+                    </Box>
 
-                    {/* 2. SEPARATE SMOKED-GLASS MOOD PILLS BOX (Anchored in lower viewport, hidden while mobile keyboard is open) */}
+                    {/* 2. SEPARATE SMOKED-GLASS MOOD PILLS BOX (Compact height, anchored in lower viewport) */}
                     {!hideMoodBox && (
                         <GlassPanel
                             data-no-date-swipe="true"
                             sx={{
-                                mt: 'auto',
+                                flexShrink: 0,
+                                height: 'auto',
                                 p: '14px 16px 16px',
                                 borderRadius: 'var(--rad-lg)',
                                 gap: '10px',

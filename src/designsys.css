@@ -105,10 +105,14 @@ button:not(:disabled):active,
     transform: scale(0.95);
 }
 
-/* Full-bleed frosted wallpaper backdrop (rendered behind app content) */
+/* Full-bleed frosted wallpaper backdrop (locked to 100lvh so mobile keyboard never shifts background up) */
 .app-wallpaper-root {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100lvh;
+    min-height: 100lvh;
     z-index: -1;
     overflow: hidden;
     pointer-events: none;
@@ -129,4 +133,62 @@ button:not(:disabled):active,
     position: absolute;
     inset: 0;
     background: color-mix(in srgb, var(--color-bg) 42%, transparent);
+}
+
+/* =================================================================
+   GLOBAL 3-RULE SCROLL STANDARD (Custom Scrollbar + Edge Fade + Dead Space)
+   ================================================================= */
+.billu-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-top: 8px;
+    padding-bottom: 24px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--glass-ink) 22%, transparent) transparent;
+    mask-image: linear-gradient(to bottom, transparent 0px, black 12px, black calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, black 12px, black calc(100% - 22px), transparent 100%);
+}
+
+.billu-scroll::-webkit-scrollbar {
+    width: 4px;
+}
+
+.billu-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.billu-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--glass-ink) 22%, transparent);
+    border-radius: 999px;
+}
+
+.billu-scroll-x {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-left: 4px;
+    padding-right: 20px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    mask-image: linear-gradient(to right, black 0px, black calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, black 0px, black calc(100% - 22px), transparent 100%);
+}
+
+.billu-scroll-x::-webkit-scrollbar {
+    display: none;
+}
+
+/* Subtle natural tab entry transition */
+@keyframes billuTabEnter {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.billu-tab-enter {
+    animation: billuTabEnter 0.24s var(--ease-spring) both;
 }

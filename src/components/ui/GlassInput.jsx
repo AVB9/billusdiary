@@ -2,10 +2,11 @@
 
 export default function GlassInput({
     style,
-    autoComplete = 'off',
+    autoComplete = 'new-password',
     autoCorrect = 'off',
+    spellCheck = false,
     enterKeyHint = 'done',
-    type = 'search',
+    type = 'text',
     ...props
 }) {
     return (
@@ -13,21 +14,25 @@ export default function GlassInput({
             type={type}
             autoComplete={autoComplete}
             autoCorrect={autoCorrect}
+            spellCheck={spellCheck}
+            aria-autocomplete="none"
             enterKeyHint={enterKeyHint}
             data-lpignore="true"
             data-1p-ignore="true"
+            data-bwignore="true"
             data-form-type="other"
             {...props}
             style={{
-                padding: '12px',
-                borderRadius: 'var(--rad-md)',
+                padding: '12px 14px',
+                borderRadius: 'var(--rad-inner, 14px)',
                 border: '1px solid var(--color-glass-border)',
                 background: 'var(--color-glass-bg)',
                 color: 'var(--color-text)',
-                fontSize: '1rem',
+                fontFamily: 'inherit',
+                fontSize: '0.94rem',
                 outline: 'none',
                 textAlign: 'center',
-                fontWeight: 'bold',
+                fontWeight: 700,
                 width: '100%',
                 boxSizing: 'border-box',
                 ...style,

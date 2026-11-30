@@ -34,6 +34,7 @@ const MainOS = ({ activeIndex, handleTabChange, user, activeTabs }) => (
                 {activeTabs.map((tab, idx) => (
                     <div
                         key={tab.id}
+                        className={activeIndex === idx ? 'billu-tab-enter' : undefined}
                         style={{ display: activeIndex === idx ? 'block' : 'none', width: '100%' }}
                     >
                         {React.cloneElement(tab.component, {

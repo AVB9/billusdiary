@@ -23,6 +23,7 @@
     "firebase": "^12.13.0",
     "framer-motion": "^12.38.0",
     "react": "^19.2.5",
+    "react-colorful": "^5.8.2",
     "react-dom": "^19.2.5",
     "react-grid-layout": "^2.2.3",
     "react-router-dom": "^7.15.1",

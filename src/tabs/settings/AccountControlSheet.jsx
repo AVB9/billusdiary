@@ -6,57 +6,14 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import SystemModal from '@modals/SystemModal';
 import { PillButton } from '@ui/Button';
+import BilluLogo from '@ui/BilluLogo';
 import { useToast } from '@ui/Toast';
 import { auth } from '@services/firebase';
-import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
+import { subscribeToWidgetDoc } from '@services/widgetdb';
+import { getCurrentDeviceInfo, registerCurrentDevice } from '@/utils/deviceInfo';
 import { getTodayKey } from '@/utils/dates';
 
 const DEVICES_KEY = 'devices';
-const DEVICE_ID_STORAGE = 'billu_device_id_v1';
-
-function getCurrentDeviceInfo() {
-    if (typeof window === 'undefined') {
-        return { id: 'web', label: 'Web Browser', isPwa: false };
-    }
-    let deviceId = localStorage.getItem(DEVICE_ID_STORAGE);
-    if (!deviceId) {
-        deviceId = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-        try {
-            localStorage.setItem(DEVICE_ID_STORAGE, deviceId);
-        } catch {
-            // ignore
-        }
-    }
-    const ua = navigator.userAgent || '';
-    const os = /iPhone|iPad|iPod/i.test(ua)
-        ? 'iOS'
-        : /Android/i.test(ua)
-          ? 'Android'
-          : /Mac OS X/i.test(ua)
-            ? 'macOS'
-            : /Windows/i.test(ua)
-              ? 'Windows'
-              : /Linux/i.test(ua)
-                ? 'Linux'
-                : 'Device';
-    const browser = /CriOS|Chrome/i.test(ua)
-        ? 'Chrome'
-        : /Safari/i.test(ua)
-          ? 'Safari'
-          : /Firefox/i.test(ua)
-            ? 'Firefox'
-            : 'Browser';
-    const isPwa =
-        window.matchMedia?.('(display-mode: standalone)')?.matches ||
-        window.navigator.standalone === true;
-
-    return {
-        id: deviceId,
-        label: `${os} · ${browser}`,
-        isPwa,
-        lastSeen: new Date().toISOString(),
-    };
-}
 
 export default function AccountControlSheet({
     isOpen,
@@ -75,15 +32,19 @@ export default function AccountControlSheet({
     const currentUser = auth.currentUser;
     const currentDevice = getCurrentDeviceInfo();
 
-    // Sync connected devices list when sheet opens
+    // Subscribe to deviceId-keyed Firestore map so all signed-in devices appear in real time
     useEffect(() => {
         if (!isOpen) return undefined;
-        const unsub = subscribeToWidgetDoc(uid, DEVICES_KEY, { list: [] }, (data) => {
-            const existing = Array.isArray(data?.list) ? data.list : [];
-            const others = existing.filter((d) => d.id !== currentDevice.id);
-            const merged = [currentDevice, ...others].slice(0, 6);
-            setDevices(merged);
-            saveWidgetDoc(uid, DEVICES_KEY, { list: merged }).catch(() => {});
+        if (uid) registerCurrentDevice(uid);
+
+        const unsub = subscribeToWidgetDoc(uid, DEVICES_KEY, { devicesMap: {} }, (data) => {
+            const mapObj = data?.devicesMap && typeof data.devicesMap === 'object' ? data.devicesMap : {};
+            const all = Object.values(mapObj).filter((d) => d && d.id);
+            if (!all.some((d) => d.id === currentDevice.id)) {
+                all.unshift(currentDevice);
+            }
+            all.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+            setDevices(all.slice(0, 8));
         });
         return () => unsub?.();
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,7 +134,7 @@ export default function AccountControlSheet({
             confirmText="Done"
             cancelText="Close"
         >
-            <Stack spacing={2.25}>
+            <Stack spacing={2.25} sx={{ width: '100%' }}>
                 {/* Profile Card */}
                 <Box
                     sx={{
@@ -248,7 +209,7 @@ export default function AccountControlSheet({
                             pl: 0.5,
                         }}
                     >
-                        Connected Devices
+                        Connected Devices ({devices.length})
                     </Typography>
                     {devices.map((dev) => {
                         const isThis = dev.id === currentDevice.id;
@@ -259,14 +220,16 @@ export default function AccountControlSheet({
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'space-between',
+                                    gap: 1,
                                     px: 1.5,
                                     py: 1.1,
                                     borderRadius: 'var(--rad-inner, 14px)',
                                     background: 'color-mix(in srgb, var(--glass-ink) 6%, transparent)',
                                 }}
                             >
-                                <Box>
+                                <Box sx={{ minWidth: 0 }}>
                                     <Typography
+                                        noWrap
                                         sx={{
                                             fontSize: '0.84rem',
                                             fontWeight: 700,
@@ -274,12 +237,12 @@ export default function AccountControlSheet({
                                         }}
                                     >
                                         {dev.label}
-                                        {dev.isPwa ? ' · Installed App' : ''}
+                                        {dev.isPwa ? ' · App' : ''}
                                     </Typography>
                                     <Typography
                                         sx={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}
                                     >
-                                        {isThis ? 'Active now' : 'Synced session'}
+                                        {isThis ? 'Active now' : 'Signed in'}
                                     </Typography>
                                 </Box>
                                 {isThis && (
@@ -293,6 +256,7 @@ export default function AccountControlSheet({
                                             borderRadius: 'var(--rad-pill)',
                                             background:
                                                 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
+                                            flexShrink: 0,
                                         }}
                                     >
                                         This Device
@@ -304,7 +268,7 @@ export default function AccountControlSheet({
                 </Stack>
 
                 {/* Data Controls */}
-                <Stack spacing={0.9}>
+                <Stack spacing={1.1}>
                     <Typography
                         sx={{
                             fontSize: '0.72rem',
@@ -318,7 +282,7 @@ export default function AccountControlSheet({
                         Data Controls
                     </Typography>
 
-                    <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Box sx={{ display: 'flex', gap: 1, width: '100%' }}>
                         <PillButton
                             variant="tint"
                             size="md"
@@ -342,10 +306,28 @@ export default function AccountControlSheet({
                         size="md"
                         fullWidth
                         onClick={handleDeleteAllData}
+                        sx={{ minHeight: '38px' }}
                     >
                         {confirmWipe ? 'Tap Again to Permanently Wipe Data' : 'Delete All Data'}
                     </PillButton>
                 </Stack>
+
+                {/* Subtle Billu Cat + Paw Brand Sign-off */}
+                <Box
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 1,
+                        pt: 0.5,
+                        opacity: 0.65,
+                    }}
+                >
+                    <BilluLogo size={24} />
+                    <Typography sx={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>
+                        Billu&apos;s Diary · Private by design
+                    </Typography>
+                </Box>
             </Stack>
         </SystemModal>
     );
