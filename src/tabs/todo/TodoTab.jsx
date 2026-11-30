@@ -17,6 +17,7 @@ import { PrimaryButton } from '@ui/Button';
 import { useToast } from '@ui/Toast';
 import { useSubjects } from '@/hooks/useSubjects';
 import { FUTURE_COMPLETE_WARNING, useTodos } from '@/hooks/useTodos';
+import { useTrackpadSwipe } from '@/hooks/useTrackpadSwipe';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import {
     getDateKey,
@@ -434,6 +435,33 @@ export default function TodoTab({ uid = null, isActive = true }) {
             window.scrollTo({ top: 0, behavior: 'instant' });
         }
     };
+
+    // Desktop two-finger trackpad horizontal swipe -> change day
+    useTrackpadSwipe({
+        enabled: Boolean(
+            isActive &&
+                isDesktop &&
+                profile.preferences.globalSwipe &&
+                !editingTaskId &&
+                !isDraggingTask
+        ),
+        onSwipeLeft: () => {
+            setCurrentDate((prev) => {
+                const next = new Date(prev);
+                next.setDate(next.getDate() + 1);
+                return next;
+            });
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        },
+        onSwipeRight: () => {
+            setCurrentDate((prev) => {
+                const next = new Date(prev);
+                next.setDate(next.getDate() - 1);
+                return next;
+            });
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        },
+    });
 
     // Anchored strictly above BottomNav (12px bottom + ~64px nav + 12px gap = 88px on mobile)
     // and glides smoothly down to 14px (or directly above the iOS visual keyboard) when typing.

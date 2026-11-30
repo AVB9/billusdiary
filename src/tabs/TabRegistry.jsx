@@ -3,6 +3,8 @@ import * as Icons from '@components/ui/Icons';
 
 // Tabs
 import HomeTab from '@tabs/home/HomeTab';
+import JournalTab from '@tabs/journal/JournalTab';
+import PlannerTab from '@tabs/planner/PlannerTab';
 import SettingsTab from '@tabs/settings/SettingsTab';
 import TodoTab from '@tabs/todo/TodoTab';
 
@@ -12,7 +14,7 @@ export const TAB_REGISTRY = {
         id: 'journal', 
         title: 'Journal', 
         icon: <Icons.Journal />, 
-        component: <div className="app-tab" style={{ padding: '20px', color: 'white' }}>Journal Placeholder</div> 
+        component: <JournalTab /> 
     },
     timer: { 
         id: 'timer', 
@@ -30,7 +32,7 @@ export const TAB_REGISTRY = {
         id: 'planner', 
         title: 'Planner', 
         icon: <Icons.Planner />, 
-        component: <div className="app-tab" style={{ padding: '20px', color: 'white' }}>Planner Placeholder</div> 
+        component: <PlannerTab /> 
     },
     home: { 
         id: 'home', 

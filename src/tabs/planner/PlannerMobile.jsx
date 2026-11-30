@@ -30,6 +30,13 @@ export default function PlannerMobile({
     });
 
     const [isTodayVisible, setIsTodayVisible] = useState(true);
+    const onSelectDayRef = useRef(onSelectDay);
+    const lastCenteredKeyRef = useRef(selectedDateKey);
+
+    useEffect(() => {
+        onSelectDayRef.current = onSelectDay;
+        lastCenteredKeyRef.current = selectedDateKey;
+    });
 
     // Center Today's card cleanly on first open of Planner
     useEffect(() => {
@@ -41,29 +48,80 @@ export default function PlannerMobile({
         });
     }, [isActive, monthData.isCurrentMonth, monthData.todayKey]);
 
-    // Observe whether Today's card is visible in the horizontal slider
+    // Live-sync Mini Calendar focus ring to whichever daily card is centered in the slider
     useEffect(() => {
-        if (!monthData.isCurrentMonth) return undefined;
+        const sliderEl = sliderRef.current;
+        if (!sliderEl) return undefined;
+
+        let rafId = null;
+        const syncCenteredDay = () => {
+            rafId = null;
+            const sliderRect = sliderEl.getBoundingClientRect();
+            const centerX = sliderRect.left + sliderRect.width / 2;
+            const cards = sliderEl.querySelectorAll('[data-planner-card-key]');
+
+            let closestKey = null;
+            let minDist = Infinity;
+            cards.forEach((card) => {
+                const rect = card.getBoundingClientRect();
+                const dist = Math.abs(rect.left + rect.width / 2 - centerX);
+                if (dist < minDist) {
+                    minDist = dist;
+                    closestKey = card.getAttribute('data-planner-card-key');
+                }
+            });
+
+            if (closestKey && closestKey !== lastCenteredKeyRef.current) {
+                lastCenteredKeyRef.current = closestKey;
+                onSelectDayRef.current?.(closestKey);
+            }
+        };
+
+        const handleScroll = () => {
+            if (rafId !== null) return;
+            rafId = requestAnimationFrame(syncCenteredDay);
+        };
+
+        sliderEl.addEventListener('scroll', handleScroll, { passive: true });
+        return () => {
+            sliderEl.removeEventListener('scroll', handleScroll);
+            if (rafId !== null) cancelAnimationFrame(rafId);
+        };
+    }, [monthData.year, monthData.month]);
+
+    // Observe whether Today's card is visible ONLY while Planner is active (prevents display:none flash!)
+    useEffect(() => {
+        if (!isActive || !monthData.isCurrentMonth) return undefined;
         const sliderEl = sliderRef.current;
         const todayCard = document.getElementById(`planner-card-${monthData.todayKey}`);
         if (!sliderEl || !todayCard) return undefined;
 
+        let armed = false;
+        const armTimer = setTimeout(() => {
+            armed = true;
+        }, 120);
+
         const observer = new IntersectionObserver(
             (entries) => {
-                setIsTodayVisible(Boolean(entries[0]?.isIntersecting));
+                const visible = Boolean(entries[0]?.isIntersecting);
+                if (!armed && !visible) return;
+                setIsTodayVisible(visible);
             },
             { root: sliderEl, threshold: 0.2 }
         );
         observer.observe(todayCard);
-        return () => observer.disconnect();
-    }, [monthData.isCurrentMonth, monthData.todayKey, monthData.year, monthData.month]);
+        return () => {
+            clearTimeout(armTimer);
+            observer.disconnect();
+        };
+    }, [isActive, monthData.isCurrentMonth, monthData.todayKey, monthData.year, monthData.month]);
 
     useEffect(() => {
         const gesture = cardGestureRef.current;
         return () => clearTimeout(gesture.holdTimer);
     }, []);
 
-    const showReturnToday = !monthData.isCurrentMonth || !isTodayVisible;
+    const showReturnToday = isActive && (!monthData.isCurrentMonth || !isTodayVisible);
 
     const handleCalTouchStart = (e) => {
         const touch = e.touches?.[0];
@@ -237,6 +295,7 @@ export default function PlannerMobile({
                 <Box
                     ref={sliderRef}
                     className={`daily-slider-container ${isSheetOpen ? 'hidden' : ''}`}
+                    sx={{ touchAction: 'pan-x' }}
                 >
                     {monthData.days.map((day) => {
                         const cardClasses = [
@@ -253,6 +312,7 @@ export default function PlannerMobile({
                             <Box
                                 key={day.dateKey}
                                 id={`planner-card-${day.dateKey}`}
+                                data-planner-card-key={day.dateKey}
                                 className={cardClasses}
                                 onTouchStart={(e) => handleCardTouchStart(e, day)}
                                 onTouchMove={handleCardTouchMove}
@@ -263,6 +323,7 @@ export default function PlannerMobile({
                                     background: 'var(--color-glass-bg)',
                                     backdropFilter: 'var(--blur-glass)',
                                     WebkitBackdropFilter: 'var(--blur-glass)',
+                                    touchAction: 'pan-x',
                                 }}
                             >
                                 <div className="daily-card-date">
@@ -317,7 +378,7 @@ export default function PlannerMobile({
                                         )
                                     ) : (
                                         <span className="empty-task-text">
-                                            Tap to plan this day
+                                            Scratch to plan this day
                                         </span>
                                     )}
                                 </div>

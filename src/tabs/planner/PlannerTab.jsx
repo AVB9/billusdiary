@@ -11,6 +11,7 @@ import { PlannerSkeleton } from '@ui/Skeleton';
 import { useToast } from '@ui/Toast';
 import { PLANNER_FUTURE_WARNING, usePlanner } from '@/hooks/usePlanner';
 import { useSubjects } from '@/hooks/useSubjects';
+import { useTrackpadSwipe } from '@/hooks/useTrackpadSwipe';
 import { getTodayKey } from '@/utils/dates';
 import MonthPickerModal from '@tabs/planner/MonthPickerModal';
 import PlannerDesktop from '@tabs/planner/PlannerDesktop';
@@ -91,6 +92,13 @@ export default function PlannerTab({ uid = null, isActive = true }) {
     const handleStepMonth = (delta) => {
         setViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
     };
+
+    // Desktop two-finger trackpad horizontal swipe -> change month
+    useTrackpadSwipe({
+        enabled: Boolean(isActive && isDesktop && !editorState && !isMonthPickerOpen),
+        onSwipeLeft: () => handleStepMonth(1),
+        onSwipeRight: () => handleStepMonth(-1),
+    });
 
     const handleSelectMonth = (year, month) => {
         setViewDate(new Date(year, month, 1));

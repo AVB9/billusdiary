@@ -51,7 +51,7 @@ export default function PlannerTargetModal({
             subtitle={
                 confirmClear
                     ? 'Tap "Confirm Clear" to remove this day’s target.'
-                    : 'Set a focused target for this day.'
+                    : 'Scratch out a target for this day.'
             }
             confirmText="Save"
             customLeftAction={
@@ -120,7 +120,7 @@ export default function PlannerTargetModal({
                     data-form-type="other"
                     rows={3}
                     maxLength={260}
-                    placeholder="What's the target for this day?"
+                    placeholder="What’s Billu chasing today?"
                     value={topic}
                     onChange={(e) => {
                         setTopic(e.target.value);

@@ -281,4 +281,28 @@ export function PlannerSkeleton({ isDesktop = false }) {
     );
 }
 
+export function JournalSkeleton() {
+    return (
+        <Stack spacing={2.5} aria-label="Loading journal">
+            <Stack spacing={1.5} sx={{ py: 1 }}>
+                {[94, 88, 96, 76, 84, 52].map((w, i) => (
+                    <GlassSkeleton key={i} width={`${w}%`} height={15} />
+                ))}
+            </Stack>
+            <GlassPanel sx={{ p: '14px 16px', borderRadius: 'var(--rad-lg)' }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
+                    {[58, 72, 76, 54, 68, 60].map((w, i) => (
+                        <GlassSkeleton
+                            key={i}
+                            width={w}
+                            height={28}
+                            sx={{ borderRadius: 'var(--rad-pill)' }}
+                        />
+                    ))}
+                </Box>
+            </GlassPanel>
+        </Stack>
+    );
+}
+
 export default GlassSkeleton;

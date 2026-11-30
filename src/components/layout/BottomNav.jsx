@@ -1,5 +1,6 @@
 // src/components/layout/BottomNav.jsx
 import { useState, useEffect, useRef } from 'react';
+import { useTrackpadSwipe } from '@/hooks/useTrackpadSwipe';
 import '@components/components.css';
 
 export const NAV_VISIBILITY_EVENT = 'BILLU_NAV_VISIBILITY';
@@ -9,6 +10,7 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
     const [isVisible, setIsVisible] = useState(true);
     const [forceHidden, setForceHidden] = useState(false);
 
+    const navRef = useRef(null);
     const lastScrollY = useRef(0);
     const navTouchStartX = useRef(null);
     const navTouchStartY = useRef(null);
@@ -16,6 +18,20 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
     const recoveryTouchStartY = useRef(null);
 
     const effectiveVisible = isVisible && !forceHidden;
+
+    // Two-finger horizontal trackpad swipe over BottomNav switches tabs smoothly
+    useTrackpadSwipe({
+        enabled: effectiveVisible && tabs.length > 1,
+        targetRef: navRef,
+        threshold: 45,
+        cooldownMs: 360,
+        onSwipeLeft: () => {
+            if (activeIndex < tabs.length - 1) onTabChange(activeIndex + 1);
+        },
+        onSwipeRight: () => {
+            if (activeIndex > 0) onTabChange(activeIndex - 1);
+        },
+    });
 
     // Broadcast live navbar visibility so floating tab controls (e.g. Todo composer) stay anchored
     useEffect(() => {
@@ -121,6 +137,7 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
 
     return (
         <nav
+            ref={navRef}
             className={`bottom-pill-nav ${!effectiveVisible ? 'nav-hidden' : ''}`}
             id="bottomNav"
             onTouchStart={handleNavTouchStart}

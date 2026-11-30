@@ -1,17 +1,22 @@
+/* eslint-disable react-refresh/only-export-components */
 // src/widgets/WidgetRegistry.jsx
-import React, { useRef, useEffect, useState, lazy } from 'react';
+import { useRef, useEffect, useState, lazy } from 'react';
 
 // =============================================================================
 // ASYNC WIDGET IMPORTS (Code Splitting)
 // =============================================================================
-// Default exports can be imported directly via lazy()
 const WordleWidget = lazy(() => import('@widgets/wordle/WordleWidget'));
+const HorizonWidget = lazy(() => import('@widgets/horizon/HorizonWidget'));
+const TodaysMastiWidget = lazy(() => import('@widgets/todays-masti/TodaysMastiWidget'));
+const ScratchpadWidget = lazy(() => import('@widgets/scratchpad/ScratchpadWidget'));
 
-// Named exports require mapping the specific export to a 'default' key for React.lazy()
-const GoalTestWidget = lazy(() => import('./TestWidgets').then(module => ({ default: module.GoalTestWidget })));
-const FocusTestWidget = lazy(() => import('./TestWidgets').then(module => ({ default: module.FocusTestWidget })));
-const HabitsTestWidget = lazy(() => import('./TestWidgets').then(module => ({ default: module.HabitsTestWidget })));
-const StatsTestWidget = lazy(() => import('./TestWidgets').then(module => ({ default: module.StatsTestWidget })));
+// Remaining Phase 2 Batch 2 placeholders (to be replaced next)
+const FocusTestWidget = lazy(() =>
+    import('./TestWidgets').then((module) => ({ default: module.FocusTestWidget }))
+);
+const HabitsTestWidget = lazy(() =>
+    import('./TestWidgets').then((module) => ({ default: module.HabitsTestWidget }))
+);
 
 // =============================================================================
 // TELEMETRY HOC
@@ -19,7 +24,7 @@ const StatsTestWidget = lazy(() => import('./TestWidgets').then(module => ({ def
 const withTelemetry = (WrappedComponent, widgetType) => {
     return function TelemetryWrapper(props) {
         const renderCount = useRef(0);
-        
+
         const initTime = useRef(performance.now());
         const mountLatency = useRef(0);
         const isMounted = useRef(false);
@@ -42,16 +47,16 @@ const withTelemetry = (WrappedComponent, widgetType) => {
                         renders: renderCount.current,
                         mountTime: mountLatency.current,
                         view: liveView,
-                        syncScope: liveScope
-                    }
-                }
+                        syncScope: liveScope,
+                    },
+                },
             });
             window.dispatchEvent(event);
-        }, [liveView, liveScope]); 
+        }, [liveView, liveScope]);
 
         return (
-            <WrappedComponent 
-                {...props} 
+            <WrappedComponent
+                {...props}
                 reportTelemetryView={setLiveView}
                 reportTelemetryScope={setLiveScope}
             />
@@ -61,36 +66,57 @@ const withTelemetry = (WrappedComponent, widgetType) => {
 
 // =============================================================================
 // REGISTRY DICTIONARY
+// Desktop: completely free-resize (only minDW/minDH floors).
+// Mobile: global 4×1 min and 12×3 max enforced by Grid.jsx; optional
+//         allowedMobileSizes snaps mobile resizing to clean discrete steps.
 // =============================================================================
 export const WIDGET_DICTIONARY = {
-    'goal-countdown': { 
-        name: 'Goal Tracker',
-        component: withTelemetry(GoalTestWidget, 'goal-countdown'), 
-        oDW: 6, oDH: 1, 
-        oMW: 12, oMH: 1  
+    'goal-countdown': {
+        name: 'Goal',
+        category: 'Core',
+        component: withTelemetry(HorizonWidget, 'goal-countdown'),
+        oDW: 6, oDH: 1, minDW: 3, minDH: 1,
+        oMW: 12, oMH: 1, minMW: 4, minMH: 1,
     },
-    'focus-clock': { 
-        name: 'Focus Timer',
-        component: withTelemetry(FocusTestWidget, 'focus-clock'), 
-        oDW: 4, oDH: 2, 
-        oMW: 12, oMH: 2 
+    'weekly-stats': {
+        name: 'TODO',
+        category: 'Core',
+        component: withTelemetry(TodaysMastiWidget, 'weekly-stats'),
+        oDW: 4, oDH: 2, minDW: 2, minDH: 1,
+        oMW: 5, oMH: 1, minMW: 5, minMH: 1,
     },
-    'daily-habits': { 
+    'scratchpad': {
+        name: 'Scratchpad',
+        category: 'Core',
+        component: withTelemetry(ScratchpadWidget, 'scratchpad'),
+        oDW: 4, oDH: 2, minDW: 3, minDH: 2,
+        oMW: 12, oMH: 2, minMW: 6, minMH: 2,
+    },
+    'focus-clock': {
+        name: 'Focus',
+        category: 'Core',
+        component: withTelemetry(FocusTestWidget, 'focus-clock'),
+        oDW: 4, oDH: 2, minDW: 3, minDH: 1,
+        oMW: 12, oMH: 2, minMW: 6, minMH: 1,
+    },
+    'daily-habits': {
         name: 'Habits',
-        component: withTelemetry(HabitsTestWidget, 'daily-habits'), 
-        oDW: 6, oDH: 3, 
-        oMW: 12, oMH: 2 
-    },
-    'weekly-stats': { 
-        name: 'Weekly Stats',
-        component: withTelemetry(StatsTestWidget, 'weekly-stats'), 
-        oDW: 12, oDH: 1, 
-        oMW: 12, oMH: 2 
+        category: 'Core',
+        component: withTelemetry(HabitsTestWidget, 'daily-habits'),
+        oDW: 6, oDH: 3, minDW: 4, minDH: 2,
+        oMW: 12, oMH: 2, minMW: 6, minMH: 2,
+        allowedMobileSizes: [
+            [6, 2],
+            [12, 2],
+            [12, 3],
+        ],
     },
     'wordle': {
-        name: 'Wordle', 
+        name: 'Wordle',
+        category: 'Play',
         component: withTelemetry(WordleWidget, 'wordle'),
-        oDW: 4, oDH: 4,
-        oMW: 12, oMH: 4
-    }
+        oDW: 4, oDH: 4, minDW: 3, minDH: 3,
+        oMW: 12, oMH: 3, minMW: 12, minMH: 3,
+        allowedMobileSizes: [[12, 3]],
+    },
 };

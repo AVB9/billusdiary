@@ -3,8 +3,9 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } fr
 import GridLayout from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
-import { WIDGET_DICTIONARY } from '@widgets/WidgetRegistry';
 import Button from '@mui/material/Button';
+import { WIDGET_DICTIONARY } from '@widgets/WidgetRegistry';
+import { GlassSkeleton } from '@ui/Skeleton';
 import EditGridBar from './EditGridBar';
 import EditGridModal from './EditGridModal';
 import '@tabs/home/hometab.css';
@@ -12,32 +13,98 @@ import '@tabs/home/hometab.css';
 // =============================================================================
 // DEVICE INPUT DETECTION (Strictly for Interaction Mechanics)
 // =============================================================================
-const IS_TOUCH = typeof window !== 'undefined'
-    && window.matchMedia('(pointer: coarse)').matches;
+const IS_TOUCH =
+    typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
+// Global mobile grid bounds (min 4×1, max 12×3 so no widget exceeds half-viewport)
+const MOBILE_MIN_W = 4;
+const MOBILE_MIN_H = 1;
+const MOBILE_MAX_W = 12;
+const MOBILE_MAX_H = 3;
 
 // =============================================================================
-// WIDGET ERROR BOUNDARY 
+// DISCRETE ALLOWED-SIZES CONSTRAINT (Native RGL v2 LayoutConstraint)
+// =============================================================================
+const ALLOWED_SIZE_CONSTRAINTS_CACHE = new Map();
+
+function getAllowedSizesConstraint(cacheKey, allowedSizes) {
+    if (!Array.isArray(allowedSizes) || allowedSizes.length === 0) return null;
+    if (ALLOWED_SIZE_CONSTRAINTS_CACHE.has(cacheKey)) {
+        return ALLOWED_SIZE_CONSTRAINTS_CACHE.get(cacheKey);
+    }
+    const constraint = {
+        name: 'allowedSizes',
+        constrainSize(item, w, h, _handle, context) {
+            const maxCols = Math.max(1, (context?.cols ?? 12) - (item?.x ?? 0));
+            const fitting = allowedSizes.filter(([aw]) => aw <= maxCols);
+            const candidates = fitting.length > 0 ? fitting : allowedSizes;
+
+            let best = candidates[0];
+            let bestDist = Infinity;
+            for (const pair of candidates) {
+                const dw = pair[0] - w;
+                const dh = pair[1] - h;
+                const dist = dw * dw + dh * dh;
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = pair;
+                }
+            }
+            return { w: best[0], h: best[1] };
+        },
+    };
+    ALLOWED_SIZE_CONSTRAINTS_CACHE.set(cacheKey, constraint);
+    return constraint;
+}
+
+// =============================================================================
+// CALM SMOKED-GLASS WIDGET ERROR BOUNDARY (With One-Tap Retry)
 // =============================================================================
 class WidgetErrorBoundary extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { hasError: false, errorMsg: '' };
+        this.state = { hasError: false };
     }
-    static getDerivedStateFromError(error) {
-        return { hasError: true, errorMsg: error.message };
+
+    static getDerivedStateFromError() {
+        return { hasError: true };
     }
+
+    handleRetry = (e) => {
+        e.stopPropagation();
+        this.setState({ hasError: false });
+    };
+
     render() {
         if (this.state.hasError) {
             return (
-                <div style={{
-                    width: '100%', height: '100%', display: 'flex', flexDirection: 'column',
-                    alignItems: 'center', justifyContent: 'center', textAlign: 'center',
-                    background: 'var(--color-danger-bg)', border: '1px solid var(--color-danger-border)',
-                    borderRadius: 'var(--rad-md)', padding: 'var(--pad-md)'
-                }}>
-                    <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</span>
-                    <p style={{ color: 'var(--color-danger)', fontSize: '0.8rem', margin: 0, fontWeight: 'bold' }}>Widget Crashed</p>
-                    <p style={{ color: 'var(--color-text-muted)', fontSize: '0.65rem', marginTop: '4px' }}>{this.state.errorMsg}</p>
+                <div className="widget-error-fallback">
+                    <svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="var(--color-text-muted)"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        style={{ flexShrink: 0, opacity: 0.85 }}
+                    >
+                        <circle cx="12" cy="12" r="9" />
+                        <line x1="12" y1="8" x2="12" y2="12.5" />
+                        <circle cx="12" cy="16" r="0.8" fill="var(--color-text-muted)" />
+                    </svg>
+                    <p className="widget-error-title">
+                        {this.props.widgetName ? `${this.props.widgetName} paused` : "Couldn't load"}
+                    </p>
+                    <button
+                        type="button"
+                        className="widget-error-retry"
+                        onClick={this.handleRetry}
+                    >
+                        Retry
+                    </button>
                 </div>
             );
         }
@@ -46,55 +113,20 @@ class WidgetErrorBoundary extends React.Component {
 }
 
 // =============================================================================
-// SMART FOCUS RING 
+// APPLE-STYLE ROUNDED QUARTER-ARC RESIZE HANDLE (Zero ResizeObserver, 60fps)
 // =============================================================================
-const SmartFocusRing = () => {
-    const ringRef = useRef(null);
-    const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
-
-    useEffect(() => {
-        const el = ringRef.current;
-        if (!el) return;
-        const observer = new ResizeObserver(entries => {
-            const { width, height } = entries[0].contentRect;
-            setDimensions(prev => (prev.width === width && prev.height === height) ? prev : { width, height });
-        });
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, []);
-
-    const { width, height } = dimensions;
-    if (width === 0 || height === 0) return <div ref={ringRef} className="smart-focus-ring-container" />;
-
-    const r = 24, rightX = width, bottomY = height, leftX = 0, topY = 0;
-    const handleStart = 32, gap = 16;
-
-    const mainRingPath = `
-        M ${rightX - handleStart - gap} ${bottomY}
-        L ${leftX + r} ${bottomY}
-        A ${r} ${r} 0 0 1 ${leftX} ${bottomY - r}
-        L ${leftX} ${topY + r}
-        A ${r} ${r} 0 0 1 ${leftX + r} ${topY}
-        L ${rightX - r} ${topY}
-        A ${r} ${r} 0 0 1 ${rightX} ${topY + r}
-        L ${rightX} ${bottomY - handleStart - gap}
-    `;
-    const resizeHandlePath = `
-        M ${rightX} ${bottomY - handleStart}
-        L ${rightX} ${bottomY - r}
-        A ${r} ${r} 0 0 1 ${rightX - r} ${bottomY}
-        L ${rightX - handleStart} ${bottomY}
-    `;
-
-    return (
-        <div ref={ringRef} className="smart-focus-ring-container">
-            <svg width="100%" height="100%" style={{ overflow: 'visible' }}>
-                <path d={mainRingPath} fill="none" stroke="var(--color-primary)" strokeWidth="3" strokeLinecap="round" />
-                <path d={resizeHandlePath} fill="none" stroke="var(--color-primary)" strokeWidth="4" strokeLinecap="round" />
-            </svg>
-        </div>
-    );
-};
+const CornerResizeArc = () => (
+    <div className="corner-resize-arc" aria-hidden="true">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style={{ overflow: 'visible' }}>
+            <path
+                d="M 30 11 A 19 19 0 0 1 11 30"
+                stroke="color-mix(in srgb, var(--color-text) 86%, var(--color-primary) 14%)"
+                strokeWidth="9"
+                strokeLinecap="round"
+            />
+        </svg>
+    </div>
+);
 
 // =============================================================================
 // GRID ENGINE & WORKSPACE MANAGER
@@ -105,92 +137,141 @@ export default function Grid({
     onSave,
     onCancel,
     onEnterEditMode,
-    setInspectedWidgetId
+    setInspectedWidgetId,
 }) {
-    const [liveLayout,       setLiveLayout]       = useState(userLayout);
-    const [layoutMemory,     setLayoutMemory]     = useState({});
-    const [isModalOpen,      setIsModalOpen]      = useState(false);
-    const [activeWidgetId,   setActiveWidgetId]   = useState(null);
+    const [liveLayout, setLiveLayout] = useState(userLayout);
+    const [layoutMemory, setLayoutMemory] = useState({});
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [activeWidgetId, setActiveWidgetId] = useState(null);
+    const [pressingWidgetId, setPressingWidgetId] = useState(null);
     const [isDraggingGlobal, setIsDraggingGlobal] = useState(false);
     const [isResizingGlobal, setIsResizingGlobal] = useState(false);
-    const [gridWidth,        setGridWidth]        = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
-    const [transitionsOn,    setTransitionsOn]    = useState(false);
-    const [isRevealed,       setIsRevealed]       = useState(false);
+    const [gridWidth, setGridWidth] = useState(
+        typeof window !== 'undefined' ? window.innerWidth : 1200
+    );
+    const [transitionsOn, setTransitionsOn] = useState(false);
+    const [isRevealed, setIsRevealed] = useState(false);
 
-    const containerRef    = useRef(null);
+    const containerRef = useRef(null);
     const currentWidthRef = useRef(gridWidth);
     const initialLoadDone = useRef(false);
-    const backHistoryRef  = useRef(false); 
+    const guardIdRef = useRef(null);
+    const handleTapRef = useRef({ x: 0, y: 0, id: null, lastTapAt: 0, lastTapId: null });
+    const longPressRef = useRef({ timer: null, x: 0, y: 0, id: null });
+    const veilSizeRefs = useRef({});
+    const lastResizeDimsRef = useRef({ w: null, h: null });
+
+    const cancelLongPress = useCallback(() => {
+        if (longPressRef.current.timer) {
+            clearTimeout(longPressRef.current.timer);
+        }
+        longPressRef.current = { timer: null, x: 0, y: 0, id: null };
+        setPressingWidgetId(null);
+    }, []);
+
+    const [prevSync, setPrevSync] = useState({ userLayout, isEditMode });
+    if (prevSync.userLayout !== userLayout || prevSync.isEditMode !== isEditMode) {
+        setPrevSync({ userLayout, isEditMode });
+        setLiveLayout(userLayout);
+        if (!isEditMode) {
+            setActiveWidgetId(null);
+            setPressingWidgetId(null);
+            setIsDraggingGlobal(false);
+            setIsResizingGlobal(false);
+            setLayoutMemory({});
+        }
+    }
 
     const isMobileViewport = gridWidth < 768;
 
-    useEffect(() => { setLiveLayout(userLayout); }, [userLayout, isEditMode]);
-
+    // Auto-hide BottomNav while in Edit Mode (matches BottomNav's detail.hidden contract)
     useEffect(() => {
-        if (!IS_TOUCH || !isEditMode) return;
-        if (activeWidgetId && !backHistoryRef.current) {
-            window.history.pushState({ gridSelection: true }, '');
-            backHistoryRef.current = true;
-        }
-        if (!activeWidgetId) backHistoryRef.current = false;
-    }, [activeWidgetId, isEditMode]);
-
-    useEffect(() => {
-        if (!IS_TOUCH || !isEditMode) return;
-        const onBack = () => {
-            setActiveWidgetId(null);
-            backHistoryRef.current = false;
-        };
-        window.addEventListener('popstate', onBack);
+        if (!isEditMode) return undefined;
+        window.dispatchEvent(new CustomEvent('BILLU_SET_NAV_VISIBLE', { detail: { hidden: true } }));
         return () => {
-            window.removeEventListener('popstate', onBack);
-            backHistoryRef.current = false;
+            window.dispatchEvent(new CustomEvent('BILLU_SET_NAV_VISIBLE', { detail: { hidden: false } }));
         };
-    }, [isEditMode]); 
+    }, [isEditMode]);
+
+    // Desktop Escape key: deselect active widget first, then exit Edit Mode
+    useEffect(() => {
+        if (!isEditMode || isModalOpen) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key !== 'Escape') return;
+            if (activeWidgetId) {
+                setActiveWidgetId(null);
+            } else {
+                onCancel();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isEditMode, isModalOpen, activeWidgetId, onCancel]);
+
+    // Tagged hardware Back-button guard for mobile selection (preserves React Router state)
+    const hasSelection = Boolean(IS_TOUCH && isEditMode && activeWidgetId);
+    useEffect(() => {
+        if (!hasSelection) return undefined;
+
+        const guardId = `grid-sel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        guardIdRef.current = guardId;
+        window.history.pushState(
+            { ...(window.history.state || {}), billuGridGuardId: guardId },
+            ''
+        );
+
+        const onPopState = () => {
+            if (guardIdRef.current === guardId) {
+                guardIdRef.current = null;
+                setActiveWidgetId(null);
+            }
+        };
+
+        window.addEventListener('popstate', onPopState);
+        return () => {
+            window.removeEventListener('popstate', onPopState);
+            if (guardIdRef.current === guardId) {
+                guardIdRef.current = null;
+            }
+        };
+    }, [hasSelection]);
 
     // =========================================================================
-    // EDGE AUTO-SCROLLER ENGINE (Physics Loop)
+    // EDGE AUTO-SCROLLER ENGINE (Physics Loop during active drag)
     // =========================================================================
     const edgeScrollLoop = useRef(null);
     const pointerY = useRef(null);
 
     useEffect(() => {
-        // If not dragging, kill the engine
         if (!isDraggingGlobal) {
             if (edgeScrollLoop.current) cancelAnimationFrame(edgeScrollLoop.current);
             pointerY.current = null;
-            return;
+            return undefined;
         }
 
-        // Continually track where the user's finger/mouse currently is
         const handleMove = (e) => {
             pointerY.current = e.touches?.length > 0 ? e.touches[0].clientY : e.clientY;
         };
 
         const scrollLoop = () => {
             if (pointerY.current !== null) {
-                const scrollZone = 120; // Activate scrolling within 120px of top/bottom edges
-                const maxSpeed = 20;    // Max pixels per frame
+                const scrollZone = 110;
+                const maxSpeed = 18;
                 const { innerHeight } = window;
 
                 if (pointerY.current < scrollZone) {
-                    // Scrolling UP: The closer to 0, the higher the intensity
                     const intensity = (scrollZone - pointerY.current) / scrollZone;
                     window.scrollBy(0, -(maxSpeed * intensity));
                 } else if (pointerY.current > innerHeight - scrollZone) {
-                    // Scrolling DOWN: The closer to the bottom edge, the higher the intensity
                     const intensity = (pointerY.current - (innerHeight - scrollZone)) / scrollZone;
                     window.scrollBy(0, maxSpeed * intensity);
                 }
             }
-            // Loop infinitely as long as we are dragging
             edgeScrollLoop.current = requestAnimationFrame(scrollLoop);
         };
 
         window.addEventListener('pointermove', handleMove, { passive: true });
         window.addEventListener('touchmove', handleMove, { passive: true });
-        
-        // Ignite the engine
         edgeScrollLoop.current = requestAnimationFrame(scrollLoop);
 
         return () => {
@@ -200,116 +281,331 @@ export default function Grid({
         };
     }, [isDraggingGlobal]);
 
+    // Measure actual grid container width
     useEffect(() => {
         const el = containerRef.current;
-        if (!el) return;
+        if (!el || typeof ResizeObserver === 'undefined') return undefined;
         let revealTimer;
-        const observer = new ResizeObserver(entries => {
-            const w = entries[0].contentRect.width;
-            if (initialLoadDone.current && Math.abs(currentWidthRef.current - w) < 10) return;
+        const observer = new ResizeObserver((entries) => {
+            const w = Math.round(entries[0].contentRect.width);
+            if (initialLoadDone.current && Math.abs(currentWidthRef.current - w) < 6) return;
             if (w > 50) {
                 currentWidthRef.current = w;
                 setTransitionsOn(false);
                 setGridWidth(w);
                 if (revealTimer) clearTimeout(revealTimer);
                 revealTimer = setTimeout(() => {
-                    if (!initialLoadDone.current) { setIsRevealed(true); initialLoadDone.current = true; }
+                    if (!initialLoadDone.current) {
+                        setIsRevealed(true);
+                        initialLoadDone.current = true;
+                    }
                     setTransitionsOn(true);
-                }, 80);
+                }, 60);
             }
         });
         observer.observe(el);
-        return () => { observer.disconnect(); if (revealTimer) clearTimeout(revealTimer); };
+        return () => {
+            observer.disconnect();
+            if (revealTimer) clearTimeout(revealTimer);
+        };
     }, []);
 
-    useEffect(() => {
-        if (!isEditMode) {
-            setActiveWidgetId(null);
-            setIsDraggingGlobal(false);
-            setLayoutMemory({});
-        }
-    }, [isEditMode]);
+    const getOptimumSize = useCallback(
+        (widgetType) => {
+            const config = WIDGET_DICTIONARY[widgetType];
+            if (!config) return { w: isMobileViewport ? 6 : 3, h: 2 };
+            return {
+                w: isMobileViewport ? config.oMW : config.oDW,
+                h: isMobileViewport ? config.oMH : config.oDH,
+            };
+        },
+        [isMobileViewport]
+    );
 
-    const getOptimumSize = useCallback((widgetType) => {
-        const config = WIDGET_DICTIONARY[widgetType];
-        if (!config) return { w: isMobileViewport ? 4 : 2, h: 2 };
-        return { 
-            w: isMobileViewport ? config.oMW : config.oDW, 
-            h: isMobileViewport ? config.oMH : config.oDH 
-        };
-    }, [isMobileViewport]);
+    const handleToggleWidget = useCallback(
+        (widgetType) => {
+            setLiveLayout((prevLayout) => {
+                const existing = prevLayout.find((w) => w.type === widgetType);
+                if (existing) {
+                    setLayoutMemory((prev) => ({ ...prev, [widgetType]: existing }));
+                    return prevLayout.filter((w) => w.type !== widgetType);
+                }
+                const restored = layoutMemory[widgetType];
+                return [
+                    ...prevLayout,
+                    restored || {
+                        id: `widget-${Date.now()}`,
+                        type: widgetType,
+                        x: 0,
+                        y: Infinity,
+                        ...getOptimumSize(widgetType),
+                    },
+                ];
+            });
+        },
+        [layoutMemory, getOptimumSize]
+    );
 
-    const handleToggleWidget = useCallback((widgetType) => {
-        setLiveLayout(prevLayout => {
-            const existing = prevLayout.find(w => w.type === widgetType);
-            if (existing) {
-                setLayoutMemory(prev => ({ ...prev, [widgetType]: existing }));
-                return prevLayout.filter(w => w.type !== widgetType);
+    const handleRemoveWidgetById = useCallback((idStr) => {
+        setLiveLayout((prevLayout) => {
+            const target = prevLayout.find((w) => String(w.id) === idStr);
+            if (target) {
+                setLayoutMemory((prev) => ({ ...prev, [target.type]: target }));
             }
-            const restored = layoutMemory[widgetType];
-            return [...prevLayout, restored || {
-                id: `widget-${Date.now()}`, type: widgetType, x: 0, y: 0, ...getOptimumSize(widgetType)
-            }];
+            return prevLayout.filter((w) => String(w.id) !== idStr);
         });
-    }, [layoutMemory, getOptimumSize]);
+        setActiveWidgetId((prev) => (String(prev) === idStr ? null : prev));
+    }, []);
+
+    const handleResetSingleWidgetSize = useCallback(
+        (idStr) => {
+            setLiveLayout((prevLayout) =>
+                prevLayout.map((w) =>
+                    String(w.id) === idStr ? { ...w, ...getOptimumSize(w.type) } : w
+                )
+            );
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                navigator.vibrate(15);
+            }
+        },
+        [getOptimumSize]
+    );
 
     const handleResetLayout = useCallback(() => {
-        setLiveLayout(prev => prev.map(w => ({ ...w, ...getOptimumSize(w.type), x: 0, y: 0 })));
+        setLiveLayout((prev) =>
+            prev.map((w) => ({ ...w, ...getOptimumSize(w.type), x: 0, y: 0 }))
+        );
     }, [getOptimumSize]);
 
     const handleRglLayoutChange = useCallback((newRgl) => {
-        setLiveLayout(prev => prev.map(w => {
-            const r = newRgl.find(l => String(l.i) === String(w.id));
-            return r ? { ...w, x: r.x, y: r.y, w: r.w, h: r.h } : w;
-        }));
+        setLiveLayout((prev) =>
+            prev.map((w) => {
+                const r = newRgl.find((l) => String(l.i) === String(w.id));
+                return r ? { ...w, x: r.x, y: r.y, w: r.w, h: r.h } : w;
+            })
+        );
     }, []);
 
-    const validItems = useMemo(() =>
-        liveLayout.filter(item => item && WIDGET_DICTIONARY[item.type]),
-    [liveLayout]);
+    const validItems = useMemo(
+        () => liveLayout.filter((item) => item && WIDGET_DICTIONARY[item.type]),
+        [liveLayout]
+    );
 
-    const generatedRGLLayout = useMemo(() =>
-        validItems.map(item => ({
-            i: String(item.id), x: Number(item.x) || 0, y: Number(item.y) || 0,
-            w: Number(item.w) || (isMobileViewport ? 4 : 2), h: Number(item.h) || 2,
-            minW: isMobileViewport ? 4 : 2,
-            minH: 1, 
-            maxW: 12,
-            isDraggable: isEditMode && (!IS_TOUCH || activeWidgetId === item.id),
-            isResizable: isEditMode && (!IS_TOUCH || activeWidgetId === item.id),
-            resizeHandles: ['se']
-        })),
-    [validItems, isEditMode, activeWidgetId, isMobileViewport]);
+    const generatedRGLLayout = useMemo(
+        () =>
+            validItems.map((item) => {
+                const cfg = WIDGET_DICTIONARY[item.type] || {};
+                const minW = isMobileViewport
+                    ? Math.max(MOBILE_MIN_W, cfg.minMW ?? MOBILE_MIN_W)
+                    : (cfg.minDW ?? 2);
+                const minH = isMobileViewport
+                    ? Math.max(MOBILE_MIN_H, cfg.minMH ?? MOBILE_MIN_H)
+                    : (cfg.minDH ?? 1);
+                const maxH = isMobileViewport ? MOBILE_MAX_H : undefined;
+                const isThisSelected = String(activeWidgetId) === String(item.id);
 
-    const handleContainerPointerDown = useCallback((e) => {
-        const wrapper = e.target.closest('.react-grid-item');
-        if (wrapper) {
-            const id = wrapper.getAttribute('data-widget-id');
-            if (id && setInspectedWidgetId) setInspectedWidgetId(id);
-        } else {
-            if (setInspectedWidgetId) setInspectedWidgetId(null);
-            setTimeout(() => setActiveWidgetId(null), 0);
-        }
-    }, [setInspectedWidgetId]);
+                // Discrete size constraints apply only on mobile (desktop is always free-resize)
+                const mobileAllowed = isMobileViewport && Array.isArray(cfg.allowedMobileSizes)
+                    ? cfg.allowedMobileSizes.filter(
+                        ([aw, ah]) =>
+                            aw >= MOBILE_MIN_W &&
+                            aw <= MOBILE_MAX_W &&
+                            ah >= MOBILE_MIN_H &&
+                            ah <= MOBILE_MAX_H
+                    )
+                    : null;
+                const isFixedSize = Boolean(mobileAllowed && mobileAllowed.length === 1);
+                const sizeConstraint = mobileAllowed && mobileAllowed.length > 0
+                    ? getAllowedSizesConstraint(`${item.type}:m`, mobileAllowed)
+                    : null;
 
-    const handleWidgetPointerDown = useCallback((e, id) => {
-        if (!isEditMode) return;
-        if (IS_TOUCH) {
-            if (e.target.closest('.drag-handle')) {
-                setTimeout(() => setActiveWidgetId(id), 0);
+                const rawW = Number(item.w) || (isMobileViewport ? 6 : 3);
+                const rawH = Number(item.h) || 2;
+                const clampedW = Math.min(MOBILE_MAX_W, Math.max(minW, rawW));
+                const clampedH = maxH ? Math.min(maxH, Math.max(minH, rawH)) : Math.max(minH, rawH);
+
+                return {
+                    i: String(item.id),
+                    x: Number(item.x) || 0,
+                    y: Number(item.y) || 0,
+                    w: clampedW,
+                    h: clampedH,
+                    minW,
+                    minH,
+                    maxW: MOBILE_MAX_W,
+                    ...(maxH ? { maxH } : {}),
+                    isDraggable: isEditMode,
+                    isResizable: isEditMode && !isFixedSize && (!IS_TOUCH || isThisSelected),
+                    resizeHandles: ['se'],
+                    ...(sizeConstraint ? { constraints: [sizeConstraint] } : {}),
+                };
+            }),
+        [validItems, isEditMode, activeWidgetId, isMobileViewport]
+    );
+
+    // Stable RGL v2 config objects
+    const gridConfig = useMemo(
+        () => ({ cols: 12, rowHeight: 120, margin: [16, 16] }),
+        []
+    );
+    const dragConfig = useMemo(
+        () => ({
+            enabled: isEditMode,
+            handle: IS_TOUCH ? '.drag-handle' : undefined,
+            cancel: IS_TOUCH ? '.scroll-shield, .widget-quick-remove' : '.widget-quick-remove',
+        }),
+        [isEditMode]
+    );
+    const resizeConfig = useMemo(
+        () => ({
+            enabled: isEditMode,
+            handles: ['se'],
+        }),
+        [isEditMode]
+    );
+
+    // Cancel any pending long-press if the viewport scrolls
+    useEffect(() => {
+        if (!IS_TOUCH) return undefined;
+        window.addEventListener('scroll', cancelLongPress, { passive: true });
+        return () => {
+            window.removeEventListener('scroll', cancelLongPress);
+            cancelLongPress();
+        };
+    }, [cancelLongPress]);
+
+    // Click outside any widget deselects
+    const handleContainerPointerDown = useCallback(
+        (e) => {
+            const wrapper = e.target.closest('.react-grid-item');
+            if (wrapper) {
+                const id = wrapper.getAttribute('data-widget-id');
+                if (id && setInspectedWidgetId) setInspectedWidgetId(id);
+                return;
             }
-        } else {
-            setTimeout(() => setActiveWidgetId(id), 0);
+            if (setInspectedWidgetId) setInspectedWidgetId(null);
+            if (isEditMode) setActiveWidgetId(null);
+        },
+        [isEditMode, setInspectedWidgetId]
+    );
+
+    const handleWidgetPointerDown = useCallback(
+        (e, id, widgetCfg) => {
+            const idStr = String(id);
+            if (e.target.closest('.widget-quick-remove')) return;
+
+            if (!isEditMode) {
+                if (!IS_TOUCH || widgetCfg?.usesLongPress) return;
+                if (e.target.closest('input, textarea, button, a, [contenteditable="true"]')) return;
+                cancelLongPress();
+                setPressingWidgetId(idStr);
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const timer = setTimeout(() => {
+                    longPressRef.current = { timer: null, x: 0, y: 0, id: null };
+                    setPressingWidgetId(null);
+                    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                        navigator.vibrate(28);
+                    }
+                    onEnterEditMode();
+                    setActiveWidgetId(idStr);
+                }, 450);
+                longPressRef.current = { timer, x: startX, y: startY, id: idStr };
+                return;
+            }
+            if (!IS_TOUCH) {
+                setActiveWidgetId(idStr);
+                return;
+            }
+            cancelLongPress();
+            if (e.target.closest('.react-resizable-handle')) {
+                handleTapRef.current = { ...handleTapRef.current, x: 0, y: 0, id: null };
+                return;
+            }
+            if (e.target.closest('.drag-handle')) {
+                handleTapRef.current = {
+                    ...handleTapRef.current,
+                    x: e.clientX,
+                    y: e.clientY,
+                    id: idStr,
+                };
+                return;
+            }
+            // Stationary 360ms long-press anywhere on widget body selects it without blocking scroll
+            handleTapRef.current = { ...handleTapRef.current, x: 0, y: 0, id: null };
+            setPressingWidgetId(idStr);
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const timer = setTimeout(() => {
+                longPressRef.current = { timer: null, x: 0, y: 0, id: null };
+                setPressingWidgetId(null);
+                if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                    navigator.vibrate(22);
+                }
+                setActiveWidgetId(idStr);
+            }, 360);
+            longPressRef.current = { timer, x: startX, y: startY, id: idStr };
+        },
+        [isEditMode, cancelLongPress, onEnterEditMode]
+    );
+
+    const handleWidgetPointerMove = useCallback(
+        (e) => {
+            if (!longPressRef.current.timer) return;
+            const moved = Math.hypot(
+                e.clientX - longPressRef.current.x,
+                e.clientY - longPressRef.current.y
+            );
+            if (moved > 8) cancelLongPress();
+        },
+        [cancelLongPress]
+    );
+
+    const handleWidgetPointerUp = useCallback(
+        (e, id) => {
+            if (!IS_TOUCH) return;
+            cancelLongPress();
+            if (!isEditMode) return;
+            const start = handleTapRef.current;
+            const idStr = String(id);
+            if (start.id !== idStr) return;
+            const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+            handleTapRef.current.id = null;
+            if (moved < 8) {
+                const now = performance.now();
+                if (start.lastTapId === idStr && now - start.lastTapAt < 320) {
+                    handleTapRef.current.lastTapAt = 0;
+                    handleTapRef.current.lastTapId = null;
+                    handleResetSingleWidgetSize(idStr);
+                } else {
+                    handleTapRef.current.lastTapAt = now;
+                    handleTapRef.current.lastTapId = idStr;
+                    setActiveWidgetId(idStr);
+                }
+            }
+        },
+        [isEditMode, cancelLongPress, handleResetSingleWidgetSize]
+    );
+
+    // Zero-rerender live W × H readout inside the resize veil via direct DOM ref
+    const updateVeilSizeBadge = useCallback((item) => {
+        if (!item?.i) return;
+        const badgeEl = veilSizeRefs.current[String(item.i)];
+        if (badgeEl) {
+            badgeEl.textContent = `${item.w} × ${item.h}`;
         }
-    }, [isEditMode]);
+    }, []);
 
     const layoutClasses = [
         'layout',
-        transitionsOn    ? 'animations-on' : 'animations-off',
-        isResizingGlobal ? 'is-resizing'   : '',
-        isEditMode       ? 'edit-mode-on'  : '',
-        isDraggingGlobal ? 'is-dragging'   : '',
-    ].filter(Boolean).join(' ');
+        transitionsOn ? 'animations-on' : 'animations-off',
+        isResizingGlobal ? 'is-resizing' : '',
+        isEditMode ? 'edit-mode-on' : '',
+        isEditMode && activeWidgetId ? 'has-selection' : '',
+        isDraggingGlobal ? 'is-dragging' : '',
+    ]
+        .filter(Boolean)
+        .join(' ');
 
     return (
         <div style={{ display: 'contents' }}>
@@ -328,15 +624,42 @@ export default function Grid({
                 onPointerDownCapture={handleContainerPointerDown}
             >
                 {validItems.length === 0 && !isEditMode && (
-                    <div style={{
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                        height: '35vh', border: '1px dashed var(--color-glass-border)',
-                        borderRadius: 'var(--rad-lg)', marginTop: '20px', animation: 'tabEnter 0.4s ease-out'
-                    }}>
-                        <p style={{ color: 'var(--color-text-muted)', marginBottom: '20px' }}>Your workspace is empty.</p>
-                        <Button variant="contained" 
-                            onClick={() => { onEnterEditMode(); setIsModalOpen(true); }}
-                            sx={{ borderRadius: 'var(--rad-pill)', fontWeight: 'bold', background: 'var(--color-primary)', color: '#000', px: 3, py: 1.5 }}
+                    <div
+                        style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            height: '32vh',
+                            border: '1px dashed var(--color-glass-border)',
+                            borderRadius: 'var(--rad-lg)',
+                            marginTop: '20px',
+                            background: 'color-mix(in srgb, var(--color-glass-bg) 55%, transparent)',
+                        }}
+                    >
+                        <p style={{ color: 'var(--color-text-muted)', marginBottom: '18px' }}>
+                            Your workspace is empty.
+                        </p>
+                        <Button
+                            variant="contained"
+                            onClick={() => {
+                                onEnterEditMode();
+                                setIsModalOpen(true);
+                            }}
+                            sx={{
+                                borderRadius: 'var(--rad-pill)',
+                                fontWeight: 700,
+                                background: 'var(--color-primary)',
+                                color: 'var(--color-text)',
+                                px: 3,
+                                py: 1.25,
+                                boxShadow: 'none',
+                                '&:hover': {
+                                    background: 'var(--color-primary)',
+                                    filter: 'brightness(1.08)',
+                                    boxShadow: 'none',
+                                },
+                            }}
                         >
                             Edit Widgets
                         </Button>
@@ -348,65 +671,183 @@ export default function Grid({
                         className={layoutClasses}
                         layout={generatedRGLLayout}
                         width={gridWidth}
-                        cols={12} rowHeight={120} margin={[16, 16]} compactType="vertical"
-                        useCSSTransforms={true}
+                        gridConfig={gridConfig}
+                        dragConfig={dragConfig}
+                        resizeConfig={resizeConfig}
                         onLayoutChange={handleRglLayoutChange}
-                        onDragStart={() => setIsDraggingGlobal(true)}
-                        onDragStop={() => setIsDraggingGlobal(false)}
-                        onResizeStart={() => setIsResizingGlobal(true)}
-                        onResizeStop={() => setIsResizingGlobal(false)}
-                        draggableHandle={IS_TOUCH ? '.drag-handle' : undefined}
+                        onDragStart={() => {
+                            cancelLongPress();
+                            setIsDraggingGlobal(true);
+                        }}
+                        onDragStop={(_layout, _oldItem, newItem) => {
+                            setIsDraggingGlobal(false);
+                            if (newItem?.i) setActiveWidgetId(String(newItem.i));
+                        }}
+                        onResizeStart={(_layout, _oldItem, newItem) => {
+                            cancelLongPress();
+                            setIsResizingGlobal(true);
+                            lastResizeDimsRef.current = { w: newItem?.w ?? null, h: newItem?.h ?? null };
+                            updateVeilSizeBadge(newItem);
+                        }}
+                        onResize={(_layout, _oldItem, newItem) => {
+                            updateVeilSizeBadge(newItem);
+                            if (
+                                newItem &&
+                                (lastResizeDimsRef.current.w !== newItem.w ||
+                                    lastResizeDimsRef.current.h !== newItem.h)
+                            ) {
+                                lastResizeDimsRef.current = { w: newItem.w, h: newItem.h };
+                                if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                                    navigator.vibrate(10);
+                                }
+                            }
+                        }}
+                        onResizeStop={() => {
+                            setIsResizingGlobal(false);
+                            lastResizeDimsRef.current = { w: null, h: null };
+                        }}
                     >
                         {validItems.map((item) => {
-                            const WidgetComponent = WIDGET_DICTIONARY[item.type].component;
-                            const isSelected = isEditMode && activeWidgetId === item.id;
+                            const cfg = WIDGET_DICTIONARY[item.type];
+                            const WidgetComponent = cfg.component;
+                            const idStr = String(item.id);
+                            const isSelected = isEditMode && String(activeWidgetId) === idStr;
 
                             return (
-                                <div 
-                                    key={String(item.id)} 
-                                    data-widget-id={String(item.id)} 
-                                    className={isSelected ? 'is-selected' : ''} 
+                                <div
+                                    key={idStr}
+                                    data-widget-id={idStr}
+                                    className={isSelected ? 'is-selected' : ''}
                                     style={{ outline: 'none' }}
                                 >
                                     <div
-                                        className={`widget-glass-wrapper ${isRevealed ? 'revealed' : ''}`}
-                                        onPointerDownCapture={(e) => handleWidgetPointerDown(e, item.id)}
+                                        className={`widget-glass-wrapper ${isRevealed ? 'revealed' : ''} ${pressingWidgetId === idStr ? 'is-pressing' : ''}`}
+                                        onPointerDownCapture={(e) => handleWidgetPointerDown(e, idStr, cfg)}
+                                        onPointerMoveCapture={handleWidgetPointerMove}
+                                        onPointerUpCapture={(e) => handleWidgetPointerUp(e, idStr)}
+                                        onPointerCancelCapture={cancelLongPress}
                                     >
-                                        <div style={{ width: '100%', height: '100%', pointerEvents: isEditMode ? 'none' : 'auto' }}>
-                                            <WidgetErrorBoundary>
-                                                <Suspense fallback={<div style={{ width: '100%', height: '100%', background: 'var(--color-glass-bg)', borderRadius: 'var(--rad-md)' }} />}>
+                                        <div
+                                            className="widget-live-content"
+                                            style={{
+                                                width: '100%',
+                                                height: '100%',
+                                                pointerEvents: isEditMode ? 'none' : 'auto',
+                                            }}
+                                        >
+                                            <WidgetErrorBoundary widgetName={cfg.name}>
+                                                <Suspense
+                                                    fallback={
+                                                        <GlassSkeleton
+                                                            width="100%"
+                                                            height="100%"
+                                                            borderRadius="var(--rad-lg)"
+                                                        />
+                                                    }
+                                                >
                                                     <WidgetComponent />
                                                 </Suspense>
                                             </WidgetErrorBoundary>
                                         </div>
 
+                                        {/* PURE-CSS RESIZE VEIL + ZERO-RERENDER LIVE SIZE PILL */}
+                                        <div className="widget-resize-veil" aria-hidden="true">
+                                            <span className="widget-resize-veil-title">{cfg.name}</span>
+                                            <span
+                                                className="widget-resize-veil-size"
+                                                ref={(el) => {
+                                                    if (el) veilSizeRefs.current[idStr] = el;
+                                                    else delete veilSizeRefs.current[idStr];
+                                                }}
+                                            >
+                                                {item.w} × {item.h}
+                                            </span>
+                                        </div>
+
+                                        {/* QUICK-REMOVE CORNER BADGE ON SELECTED WIDGET */}
+                                        {isSelected && (
+                                            <button
+                                                type="button"
+                                                className="widget-quick-remove"
+                                                aria-label={`Remove ${cfg.name}`}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleRemoveWidgetById(idStr);
+                                                }}
+                                            >
+                                                <svg
+                                                    width="13"
+                                                    height="13"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="3.2"
+                                                    strokeLinecap="round"
+                                                >
+                                                    <line x1="5" y1="12" x2="19" y2="12" />
+                                                </svg>
+                                            </button>
+                                        )}
+
+                                        {/* MOBILE EDIT MODE: Scroll-safe shield + Centered Morphing Drag Handle */}
                                         {isEditMode && IS_TOUCH && (
                                             <>
-                                                <div className="scroll-shield" style={{ position: 'absolute', inset: 0, zIndex: 5 }} />
                                                 <div
-                                                    className="drag-handle"
-                                                    style={{
-                                                        position: 'absolute', top: '12px', left: '50%', transform: 'translateX(-50%)',
-                                                        width: '56px', height: '28px', zIndex: 10,
-                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                        background: 'var(--color-glass-white)', backdropFilter: 'var(--blur-glass)',
-                                                        borderRadius: 'var(--rad-pill)', border: '1px solid var(--color-glass-border)',
-                                                        boxShadow: 'var(--shadow-sm)',
-                                                    }}
+                                                    className="scroll-shield"
+                                                    style={{ position: 'absolute', inset: 0, zIndex: 5 }}
+                                                />
+                                                <div
+                                                    className={`drag-handle ${isSelected ? 'is-unlocked' : ''}`}
+                                                    title="Drag to move · Double-tap to reset size"
                                                 >
-                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                                         stroke="var(--color-text)" strokeWidth="2.5"
-                                                         strokeLinecap="round" strokeLinejoin="round"
-                                                         style={{ pointerEvents: 'none' }}>
-                                                        <circle cx="9"  cy="12" r="1" /><circle cx="9"  cy="5"  r="1" />
-                                                        <circle cx="9"  cy="19" r="1" /><circle cx="15" cy="12" r="1" />
-                                                        <circle cx="15" cy="5"  r="1" /><circle cx="15" cy="19" r="1" />
-                                                    </svg>
+                                                    {isSelected ? (
+                                                        <svg
+                                                            width="18"
+                                                            height="18"
+                                                            viewBox="0 0 24 24"
+                                                            fill="none"
+                                                            stroke="var(--color-primary)"
+                                                            strokeWidth="2.4"
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            style={{ pointerEvents: 'none' }}
+                                                        >
+                                                            <polyline points="5 9 2 12 5 15" />
+                                                            <polyline points="9 5 12 2 15 5" />
+                                                            <polyline points="15 19 12 22 9 19" />
+                                                            <polyline points="19 9 22 12 19 15" />
+                                                            <line x1="2" y1="12" x2="22" y2="12" />
+                                                            <line x1="12" y1="2" x2="12" y2="22" />
+                                                        </svg>
+                                                    ) : (
+                                                        <svg
+                                                            width="16"
+                                                            height="16"
+                                                            viewBox="0 0 24 24"
+                                                            fill="none"
+                                                            stroke="var(--color-text)"
+                                                            strokeWidth="2.5"
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            style={{ pointerEvents: 'none' }}
+                                                        >
+                                                            <circle cx="9" cy="12" r="1" />
+                                                            <circle cx="9" cy="5" r="1" />
+                                                            <circle cx="9" cy="19" r="1" />
+                                                            <circle cx="15" cy="12" r="1" />
+                                                            <circle cx="15" cy="5" r="1" />
+                                                            <circle cx="15" cy="19" r="1" />
+                                                        </svg>
+                                                    )}
                                                 </div>
                                             </>
                                         )}
 
-                                        {isSelected && <SmartFocusRing />}
+                                        {/* APPLE-STYLE ROUNDED QUARTER-ARC CORNER RESIZE HANDLE */}
+                                        {isSelected &&
+                                            !(isMobileViewport && cfg.allowedMobileSizes?.length === 1) && (
+                                                <CornerResizeArc />
+                                            )}
                                     </div>
                                 </div>
                             );
@@ -416,14 +857,25 @@ export default function Grid({
             </div>
 
             {validItems.length > 0 && !isEditMode && (
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '40px' }}>
-                    <button onClick={onEnterEditMode} style={{
-                        padding: '10px 20px', background: 'transparent',
-                        border: '1px solid var(--color-glass-border)', color: 'var(--color-text-muted)',
-                        borderRadius: 'var(--rad-md)', cursor: 'pointer', fontSize: '0.8rem',
-                        transition: 'var(--trans-fast)'
-                    }}>
-                        Enter Edit Mode
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '36px' }}>
+                    <button
+                        type="button"
+                        onClick={onEnterEditMode}
+                        style={{
+                            padding: '10px 22px',
+                            background: 'var(--color-glass-bg)',
+                            backdropFilter: 'var(--blur-glass)',
+                            WebkitBackdropFilter: 'var(--blur-glass)',
+                            border: '1px solid var(--color-glass-border)',
+                            color: 'var(--color-text-muted)',
+                            borderRadius: 'var(--rad-pill)',
+                            cursor: 'pointer',
+                            fontSize: '0.82rem',
+                            fontWeight: 600,
+                            transition: 'var(--trans-fast)',
+                        }}
+                    >
+                        Edit Home Layout
                     </button>
                 </div>
             )}

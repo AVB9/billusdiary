@@ -1,27 +1,28 @@
 /* src/tabs/home/hometab.css */
 
 /* =================================================================
-   RGL ENGINE & PLACEHOLDER AESTHETICS
+   RGL ENGINE & DROPZONE PLACEHOLDER
    ================================================================= */
-.react-grid-layout { width: 100%; }
+.react-grid-layout {
+    width: 100%;
+}
 
-/* 1. The Dropzone Placeholder (Inherits Glass & Primary Variables) */
+/* Native RGL placeholder — shown only while dragging, hidden cleanly during resize */
 .react-grid-layout .react-grid-placeholder {
-    background: color-mix(in srgb, var(--color-primary) 15%, transparent) !important; 
-    border: 2px dashed var(--color-primary) !important;
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent) !important;
+    border: 2px dashed color-mix(in srgb, var(--color-primary) 75%, transparent) !important;
     border-radius: var(--rad-lg) !important;
-    opacity: 0 !important; 
-    transition-duration: 150ms !important;
+    opacity: 1 !important;
+    transition: transform 140ms cubic-bezier(0.2, 0, 0, 1),
+                width 140ms ease,
+                height 140ms ease !important;
     z-index: 1 !important;
 }
 
-.layout.is-dragging .react-grid-placeholder {
-    opacity: 1 !important;
-}
-
-.layout.is-resizing .react-grid-placeholder {
-    display: none !important;
+.layout.is-resizing .react-grid-placeholder,
+.react-grid-placeholder.placeholder-resizing {
     opacity: 0 !important;
+    pointer-events: none !important;
 }
 
 /* =================================================================
@@ -35,8 +36,8 @@
     z-index: 100 !important;
 }
 
-/* Active Drag Glow (Utilizes global shadow variables) */
-.react-grid-item.react-draggable-dragging:not(.react-resizable-resizing) {
+/* Active Drag Glow */
+.react-grid-item.react-draggable-dragging:not(.resizing):not(.react-resizable-resizing) {
     box-shadow: 0 0 0 2px var(--color-primary), var(--shadow-glow) !important;
     border-radius: var(--rad-lg) !important;
 }
@@ -49,134 +50,323 @@
    BROWSER OVERRIDES & HITBOXES
    ================================================================= */
 .react-grid-layout * {
-    -webkit-tap-highlight-color: transparent; 
+    -webkit-tap-highlight-color: transparent;
 }
 
 .react-grid-item,
-.react-grid-item:focus, 
-.react-grid-item:active, 
+.react-grid-item:focus,
+.react-grid-item:active,
 .react-grid-item:focus-within,
 .react-grid-item:focus-visible,
-.react-draggable-dragging { 
-    outline: none !important; 
-    border: none !important; 
+.react-draggable-dragging {
+    outline: none !important;
+    border: none !important;
     box-shadow: none !important;
 }
 
-.react-resizable-handle { 
-    background-image: none !important; 
-    width: 40px !important;
-    height: 40px !important;
-    bottom: -5px !important; 
-    right: -5px !important;  
+.react-resizable-handle {
+    background-image: none !important;
+    width: 46px !important;
+    height: 46px !important;
+    bottom: -6px !important;
+    right: -6px !important;
     z-index: 100 !important;
     cursor: nwse-resize !important;
-    opacity: 0 !important; 
+    opacity: 0 !important;
+    touch-action: none !important;
 }
-.react-resizable-handle::after { display: none !important; content: none !important; }
+
+.react-resizable-handle::after {
+    display: none !important;
+    content: none !important;
+}
 
 /* =================================================================
-   THE SMART FOCUS RING
+   APPLE iOS 18 CHUNKY ROUNDED QUARTER-ARC CORNER RESIZE HANDLE
+   Zero ResizeObserver lag — hugs bottom-right corner cleanly.
    ================================================================= */
-.smart-focus-ring-container {
+.corner-resize-arc {
     position: absolute;
-    inset: 0;
-    z-index: 4;
+    bottom: -5px;
+    right: -5px;
+    width: 36px;
+    height: 36px;
+    z-index: 18;
     pointer-events: none;
-    animation: fadeInRing 0.15s ease-out; 
+    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.38));
+    animation: fadeInArc 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 0.14s ease, transform 0.16s ease;
 }
 
-@keyframes fadeInRing {
-    0% { opacity: 0; transform: scale(0.98); }
+@keyframes fadeInArc {
+    0% { opacity: 0; transform: scale(0.78); }
     100% { opacity: 1; transform: scale(1); }
 }
 
-.react-resizable-resizing .smart-focus-ring-container {
+.react-grid-item.resizing .corner-resize-arc {
+    transform: scale(1.08);
+}
+
+.react-grid-item.react-draggable-dragging .corner-resize-arc {
     opacity: 0 !important;
 }
 
 /* =================================================================
-   LOCAL WIDGET ANIMATION
+   CENTERED MORPHING MOBILE DRAG HANDLE
    ================================================================= */
-@keyframes widgetSlideUp {
-    0% { opacity: 0; transform: translateY(24px); }
-    100% { opacity: 1; transform: translateY(0); }
+.drag-handle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 46px;
+    height: 28px;
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-glass-white);
+    backdrop-filter: var(--blur-glass);
+    -webkit-backdrop-filter: var(--blur-glass);
+    border-radius: var(--rad-pill);
+    border: 1px solid var(--color-glass-border);
+    box-shadow: var(--shadow-sm);
+    opacity: 0.78;
+    transition:
+        width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        background 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        opacity 0.16s ease;
 }
 
+.drag-handle.is-unlocked {
+    width: 68px;
+    height: 36px;
+    opacity: 1;
+    background: color-mix(in srgb, var(--color-primary) 24%, var(--color-bg));
+    border-color: var(--color-primary);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 0 14px color-mix(in srgb, var(--color-primary) 38%, transparent);
+}
+
+.react-grid-item.resizing .drag-handle {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* =================================================================
+   ZERO-LAG RESIZE VEIL (Driven purely by RGL v2's .resizing class)
+   ================================================================= */
+.widget-live-content {
+    transition: opacity 0.14s ease, filter 0.14s ease;
+}
+
+.react-grid-item.resizing .widget-live-content,
+.react-grid-item.react-resizable-resizing .widget-live-content {
+    opacity: 0.14;
+    filter: blur(8px);
+}
+
+.widget-resize-veil {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    border-radius: var(--rad-lg);
+    background: color-mix(in srgb, var(--color-bg) 78%, var(--color-primary) 10%);
+    border: 1.5px solid color-mix(in srgb, var(--color-primary) 65%, transparent);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    overflow: hidden;
+}
+
+.react-grid-item.resizing .widget-resize-veil,
+.react-grid-item.react-resizable-resizing .widget-resize-veil {
+    opacity: 1;
+}
+
+.widget-resize-veil-title {
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.widget-resize-veil-size {
+    margin-top: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 38%, transparent);
+    padding: 2px 10px;
+    border-radius: var(--rad-pill);
+    letter-spacing: 0.6px;
+}
+
+/* =================================================================
+   APPLE iOS 18 MINUS REMOVE BADGE — TOP-LEFT CORNER (OPPOSITE RESIZER)
+   ================================================================= */
+.widget-quick-remove {
+    position: absolute;
+    top: -8px;
+    left: -8px;
+    z-index: 18;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--rad-circle);
+    border: 1px solid color-mix(in srgb, var(--color-text) 25%, transparent);
+    background: color-mix(in srgb, var(--color-text) 82%, var(--color-bg) 18%);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+    color: var(--color-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    animation: fadeInArc 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .widget-quick-remove:hover {
+        transform: scale(1.08);
+        background: var(--color-danger);
+        color: #ffffff;
+        border-color: transparent;
+    }
+}
+
+.react-grid-item.resizing .widget-quick-remove,
+.react-grid-item.react-draggable-dragging .widget-quick-remove {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* =================================================================
+   CALM SMOKED-GLASS WIDGET ERROR FALLBACK
+   ================================================================= */
+.widget-error-fallback {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+    text-align: center;
+    overflow: hidden;
+    background: var(--color-glass-bg);
+    backdrop-filter: var(--blur-glass);
+    -webkit-backdrop-filter: var(--blur-glass);
+    border: 1px solid var(--color-glass-border);
+    border-radius: var(--rad-lg);
+}
+
+.widget-error-title {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.widget-error-retry {
+    padding: 4px 12px;
+    border-radius: var(--rad-pill);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 45%, var(--color-glass-border));
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+    color: var(--color-text);
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: var(--trans-fast);
+}
+
+/* =================================================================
+   WIDGET WRAPPER (Spotlight Selection + Tactile Press/Drag Scaling)
+   ================================================================= */
 .widget-glass-wrapper {
     width: 100%;
     height: 100%;
     position: relative;
     opacity: 0;
-    will-change: transform, opacity;
+    border-radius: var(--rad-lg);
+    transition:
+        opacity 0.22s ease,
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.22s ease,
+        box-shadow 0.22s ease;
 }
 
-.widget-glass-wrapper.revealed {
-    animation: widgetSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
+.widget-glass-wrapper.revealed,
 .layout.edit-mode-on .widget-glass-wrapper,
 .react-grid-item.react-draggable-dragging .widget-glass-wrapper,
+.react-grid-item.resizing .widget-glass-wrapper,
 .react-grid-item.react-resizable-resizing .widget-glass-wrapper {
-    opacity: 1 !important;
-    animation: none !important;
-    transform: none !important;
+    opacity: 1;
+}
+
+/* Dim & step back all non-selected widgets when one widget is spotlighted */
+.layout.has-selection .react-grid-item:not(.is-selected) .widget-glass-wrapper {
+    opacity: 0.46;
+    filter: saturate(0.72);
+    transform: scale(0.985);
+}
+
+/* Keep the selected widget elevated & gently scaled up */
+.layout.has-selection .react-grid-item.is-selected:not(.resizing) .widget-glass-wrapper {
+    transform: scale(1.024);
+    box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.36),
+        0 0 0 1.5px color-mix(in srgb, var(--color-primary) 55%, transparent);
+}
+
+/* Neutralize scale while resizing so edges snap 1:1 to grid lines */
+.react-grid-item.resizing .widget-glass-wrapper {
+    transform: scale(1) !important;
+}
+
+/* Tactile compression while long-pressing */
+.widget-glass-wrapper.is-pressing {
+    transform: scale(0.965) !important;
+}
+
+/* Extra lift while actively dragging */
+.react-grid-item.react-draggable-dragging:not(.resizing) .widget-glass-wrapper {
+    transform: scale(1.035) !important;
+    box-shadow: var(--shadow-lg) !important;
 }
 
 /* =================================================================
    MOBILE ONLY: TOUCH ISOLATION LOGIC
+   Widget body (.scroll-shield) always allows pan-y vertical scrolling;
+   .drag-handle & .react-resizable-handle lock touch-action for direct drag/resize.
    ================================================================= */
 @media (pointer: coarse) {
     .layout.edit-mode-on .react-grid-item,
     .scroll-shield {
         touch-action: pan-y !important;
     }
-    
-    .drag-handle {
-        touch-action: none !important; 
+
+    .drag-handle,
+    .react-resizable-handle {
+        touch-action: none !important;
     }
-}
-
-
-/* =================================================================
-   HEADER ICON ANIMATIONS
-   ================================================================= */
-.header-icon {
-    cursor: pointer;
-    /* We transition 'scale' and 'filter' independently from 'rotate' */
-    transition: scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease, color 0.2s ease;
-    scale: 1;
-}
-
-/* 1. The Hover Glow */
-.header-icon:hover {
-    scale: 1.15;
-    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--color-primary) 60%, transparent));
-    color: var(--color-text);
-}
-
-/* 2. The Interaction "Squish" (Triggers while clicking/pressing) */
-.header-icon:active {
-    scale: 0.85;
-    /* Faster transition going in so it feels instantly responsive */
-    transition: scale 0.05s ease;
-    filter: drop-shadow(0 0 4px var(--color-primary));
-}
-
-/* 3. Ambient Background Motions (Using independent 'rotate' property) */
-.sun-icon {
-    animation: ambientRotate 30s linear infinite;
-}
-
-.moon-icon {
-    animation: ambientPendulum 8s ease-in-out infinite;
-}
-
-@keyframes ambientRotate {
-    to { rotate: 360deg; }
-}
-
-@keyframes ambientPendulum {
-    0%, 100% { rotate: -12deg; }
-    50%      { rotate: 18deg; }
 }

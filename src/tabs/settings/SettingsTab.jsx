@@ -1,5 +1,6 @@
 // src/tabs/settings/SettingsTab.jsx
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -9,6 +10,7 @@ import Stack from '@mui/material/Stack';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import GlassPanel from '@ui/GlassPanel';
 import Toggle from '@ui/Toggle';
 import { PrimaryButton } from '@ui/Button';
@@ -24,12 +26,12 @@ import SubjectManager from '@tabs/settings/SubjectManager';
 const styles = {
     container: {
         px: { xs: '16px', sm: '24px' },
-        pt: '24px',
+        pt: 'calc(84px + env(safe-area-inset-top, 0px))',
         pb: 'var(--nav-height)',
         display: 'flex',
         flexDirection: 'column',
         gap: '24px',
-        maxWidth: { xs: '580px', md: '1040px' },
+        maxWidth: { xs: '580px', md: 'var(--max-desktop-width)' },
         margin: '0 auto',
     },
     desktopGrid: {
@@ -149,7 +151,8 @@ function detectActivePreset(theme, autoPalette, hasBgImage) {
     return match ? match[0] : null;
 }
 
-export default function SettingsTab({ uid }) {
+export default function SettingsTab({ uid, isActive = true }) {
+    const isDesktop = useMediaQuery('(min-width: 768px)');
     const { profile, updateDisplayName, updatePreferences } = useUserProfile(uid);
     const {
         theme,
@@ -256,19 +259,92 @@ export default function SettingsTab({ uid }) {
         }
     };
 
+    const fixedTopHeader =
+        isActive && typeof document !== 'undefined'
+            ? createPortal(
+                  <Box
+                      sx={{
+                          position: 'fixed',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          zIndex: 950,
+                          pointerEvents: 'none',
+                          '&::before': {
+                              content: '""',
+                              position: 'absolute',
+                              inset: 0,
+                              bottom: '-18px',
+                              zIndex: -1,
+                              pointerEvents: 'none',
+                              background:
+                                  'linear-gradient(to bottom, color-mix(in srgb, var(--color-bg) 82%, transparent) 0%, color-mix(in srgb, var(--color-bg) 44%, transparent) 66%, transparent 100%)',
+                              backdropFilter: 'blur(14px)',
+                              WebkitBackdropFilter: 'blur(14px)',
+                              maskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)',
+                              WebkitMaskImage:
+                                  'linear-gradient(to bottom, black 70%, transparent 100%)',
+                          },
+                      }}
+                  >
+                      <Box
+                          sx={{
+                              maxWidth: isDesktop ? 'var(--max-desktop-width)' : '580px',
+                              margin: '0 auto',
+                              px: { xs: '20px', sm: '28px' },
+                              pt: 'calc(18px + env(safe-area-inset-top, 0px))',
+                              pb: '14px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              pointerEvents: 'auto',
+                          }}
+                      >
+                          <Typography
+                              variant="h4"
+                              sx={{
+                                  fontWeight: 800,
+                                  letterSpacing: '-0.6px',
+                                  color: 'var(--color-text)',
+                              }}
+                          >
+                              Settings
+                          </Typography>
+                      </Box>
+                  </Box>,
+                  document.body
+              )
+            : null;
+
+    const bottomBlurMask =
+        isActive && typeof document !== 'undefined'
+            ? createPortal(
+                  <Box
+                      aria-hidden="true"
+                      sx={{
+                          position: 'fixed',
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 'calc(84px + env(safe-area-inset-bottom, 0px))',
+                          pointerEvents: 'none',
+                          zIndex: 900,
+                          background:
+                              'linear-gradient(to top, color-mix(in srgb, var(--color-bg) 76%, transparent) 0%, color-mix(in srgb, var(--color-bg) 32%, transparent) 55%, transparent 100%)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                          maskImage: 'linear-gradient(to top, black 46%, transparent 100%)',
+                          WebkitMaskImage: 'linear-gradient(to top, black 46%, transparent 100%)',
+                      }}
+                  />,
+                  document.body
+              )
+            : null;
+
     return (
         <Box sx={styles.container}>
-            <Typography
-                variant="h4"
-                sx={{
-                    fontWeight: 800,
-                    letterSpacing: '-0.6px',
-                    color: 'var(--color-text)',
-                    px: '4px',
-                }}
-            >
-                Settings
-            </Typography>
+            {fixedTopHeader}
+            {bottomBlurMask}
 
             <Box sx={styles.desktopGrid}>
             <Box sx={styles.columnStack}>
@@ -451,6 +527,17 @@ export default function SettingsTab({ uid }) {
                             description="Swipe between days in specific tabs"
                             checked={profile.preferences.globalSwipe}
                             onChange={(next) => handlePreferenceToggle('globalSwipe', next)}
+                        />
+                    </Box>
+
+                    <Divider sx={styles.rowDivider} />
+
+                    <Box sx={styles.row}>
+                        <Toggle
+                            label="Journal Mood Pills"
+                            description="Show the ‘How was Billu’s day today?’ pill box"
+                            checked={profile.preferences.journalMoodPills}
+                            onChange={(next) => handlePreferenceToggle('journalMoodPills', next)}
                         />
                     </Box>
                 </GlassPanel>

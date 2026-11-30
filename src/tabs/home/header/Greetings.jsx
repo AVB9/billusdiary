@@ -1,6 +1,10 @@
 // src/tabs/home/header/Greetings.jsx
 import { useEffect, useState } from 'react';
-import { Sun, Moon } from '@ui/Icons';
+import Box from '@mui/material/Box';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import BotanicalCanopy from '@layout/BotanicalCanopy';
+import FloatingBouquet from '@layout/FloatingBouquet';
+import SleepingCat from '@layout/SleepingCat';
 import { auth } from '@services/firebase';
 import { useUserProfile } from '@/hooks/useUserProfile';
 
@@ -14,10 +18,6 @@ const HOME_ASSETS = {
         `Kya haal hai bodmos... :)`,
         `Padhle bodmos... :)`,
     ],
-    icons: {
-        day: <Sun />,
-        night: <Moon />,
-    },
     getSubGreeting: (hour) => {
         if (hour >= 7 && hour < 12) return 'gumiimornin';
         if (hour >= 12 && hour < 15) return 'Good Afternoon';
@@ -30,6 +30,7 @@ const HOME_ASSETS = {
 };
 
 export default function Greetings() {
+    const isDesktop = useMediaQuery('(min-width: 768px)');
     const { profile } = useUserProfile();
     const [mountHour] = useState(() => new Date().getHours());
     const [greetingIndex] = useState(() =>
@@ -47,8 +48,6 @@ export default function Greetings() {
         'avb';
 
     const greeting = HOME_ASSETS.greetings(savedName)[greetingIndex];
-    const icon =
-        mountHour >= 6 && mountHour < 18 ? HOME_ASSETS.icons.day : HOME_ASSETS.icons.night;
 
     useEffect(() => {
         let textChangeTimer = null;
@@ -68,19 +67,79 @@ export default function Greetings() {
     }, []);
 
     return (
-        <div className="greeting-header">
-            <div className="greeting-icon">{icon}</div>
-            <div className="greeting-text">
-                <h2>{greeting}</h2>
-                <p
+        <Box
+            sx={{
+                position: 'relative',
+                width: '100%',
+                mt: '-20px',
+                pt: isDesktop ? '28px' : '58px',
+                pb: isDesktop ? '12px' : '8px',
+            }}
+        >
+            {/* Illustrated 2D SVG hanging money-plant vines & accent flower racemes framing Billu */}
+            <BotanicalCanopy isDesktop={isDesktop} />
+
+            {/* Mobile: floating 3D golden-yellow & lavender bouquet centered at the top of the viewport */}
+            {!isDesktop && (
+                <FloatingBouquet
+                    width={104}
+                    height={104}
                     style={{
-                        transition: 'opacity 0.5s ease',
-                        opacity: isFading ? 0 : 1,
+                        position: 'absolute',
+                        top: '2px',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 3,
+                    }}
+                />
+            )}
+
+            {/* Desktop: side-by-side greeting + scaled-up Billu | Mobile: centered stack */}
+            <Box
+                className="greeting-header"
+                sx={{
+                    position: 'relative',
+                    zIndex: 2,
+                    display: 'flex',
+                    flexDirection: isDesktop ? 'row' : 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: isDesktop ? 'left' : 'center',
+                    gap: isDesktop ? '36px' : '4px',
+                    py: isDesktop ? '14px' : '0px',
+                    px: '10px',
+                }}
+            >
+                {!isDesktop && <SleepingCat compact showBouquet={false} width={214} height={142} />}
+
+                <Box
+                    className="greeting-text"
+                    sx={{
+                        textAlign: isDesktop ? 'left' : 'center',
                     }}
                 >
-                    {subGreeting}
-                </p>
-            </div>
-        </div>
+                    <h2
+                        style={{
+                            fontSize: isDesktop ? '2.15rem' : undefined,
+                            marginBottom: '6px',
+                            textShadow: '0 2px 14px rgba(0, 0, 0, 0.45)',
+                        }}
+                    >
+                        {greeting}
+                    </h2>
+                    <p
+                        style={{
+                            transition: 'opacity 0.5s ease',
+                            opacity: isFading ? 0 : 1,
+                            textShadow: '0 1px 10px rgba(0, 0, 0, 0.4)',
+                        }}
+                    >
+                        {subGreeting}
+                    </p>
+                </Box>
+
+                {isDesktop && <SleepingCat compact width={295} height={212} />}
+            </Box>
+        </Box>
     );
 }

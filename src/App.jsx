@@ -1,10 +1,11 @@
 // src/App.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import BottomNav from '@layout/BottomNav';
 import DevPanel from '@layout/DevPanel';
 import { AppBootSkeleton } from '@ui/Skeleton';
-import Wordle from '@widgets/wordle/Wordle';
+
+const WordleStandalone = lazy(() => import('@widgets/wordle/Wordle'));
 
 import { loginAsGuest, subscribeToAuthChanges } from './services/auth';
 import UserDataProvider from '@/hooks/UserDataProvider';
@@ -44,7 +45,7 @@ export default function App() {
     const [isAuthLoading, setIsAuthLoading] = useState(true);
 
     // DYNAMIC CONFIGURATION (Later, fetch these two from Firebase!)
-    const [navConfig] = useState(['momentum', 'planner', 'home', 'todo', 'settings']);
+    const [navConfig] = useState(['journal', 'planner', 'home', 'todo', 'settings']);
     const [defaultTabId] = useState('home');
 
     // Resolve IDs to actual component objects using the new TabRegistry
@@ -149,10 +150,12 @@ export default function App() {
         <UserDataProvider uid={activeUser.uid}>
             <DevPanel user={activeUser} />
 
-            <Routes>
-                <Route path="/" element={<MainOS activeIndex={activeIndex} handleTabChange={handleTabChange} user={activeUser} activeTabs={activeTabs} />} />
-                <Route path="/wordle" element={<Wordle user={activeUser} />} />
-            </Routes>
+            <Suspense fallback={<AppBootSkeleton />}>
+                <Routes>
+                    <Route path="/" element={<MainOS activeIndex={activeIndex} handleTabChange={handleTabChange} user={activeUser} activeTabs={activeTabs} />} />
+                    <Route path="/wordle" element={<WordleStandalone user={activeUser} />} />
+                </Routes>
+            </Suspense>
         </UserDataProvider>
     );
 }

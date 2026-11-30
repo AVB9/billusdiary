@@ -369,17 +369,6 @@ export default function SubjectManager({ uid }) {
                 )}
             </GlassPanel>
 
-            <Typography
-                sx={{
-                    fontSize: '0.72rem',
-                    color: 'var(--color-text-muted)',
-                    px: '14px',
-                    mt: '6px',
-                }}
-            >
-                Tap any subject to edit or delete it. Use folders to group subjects by term or goal.
-            </Typography>
-
             {/* Folder Create / Edit Sheet */}
             <SystemModal
                 isOpen={Boolean(folderModal)}

@@ -505,7 +505,7 @@ export default function TodoMobile({
                         color: 'var(--color-text-muted)',
                     }}
                 >
-                    No tasks for {dateLabel}.
+                    No masti for {dateLabel}.
                 </Typography>
             </Box>
         );

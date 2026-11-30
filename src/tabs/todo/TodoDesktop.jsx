@@ -307,10 +307,10 @@ export default function TodoDesktop({
                                     }}
                                 >
                                     {col.status === 'todo'
-                                        ? 'No tasks'
+                                        ? 'No masti yet'
                                         : col.status === 'in-progress'
-                                          ? 'Drop in-progress tasks here'
-                                          : 'Completed tasks appear here'}
+                                          ? 'Drag active paws here'
+                                          : 'Scratched-off wins live here'}
                                 </Typography>
                             ) : (
                                 subjectGroups.map((group) => {

@@ -51,6 +51,7 @@ function isLightHexColor(hex) {
 export const DEFAULT_PREFERENCES = {
     touchPaws: false,
     globalSwipe: true,
+    journalMoodPills: true,
 };
 
 export const DEFAULT_ULTIMATE_GOAL = {
@@ -58,7 +59,7 @@ export const DEFAULT_ULTIMATE_GOAL = {
     targetDate: '',
 };
 
-export const DEFAULT_NAV_SEQUENCE = ['momentum', 'planner', 'home', 'todo', 'settings'];
+export const DEFAULT_NAV_SEQUENCE = ['journal', 'planner', 'home', 'todo', 'settings'];
 export const DEFAULT_TAB = 'home';
 
 export const DEFAULT_USER_PROFILE = {
@@ -135,6 +136,10 @@ export function normalizeUserProfile(rawData = {}) {
                 typeof rawPrefs.globalSwipe === 'boolean'
                     ? rawPrefs.globalSwipe
                     : DEFAULT_PREFERENCES.globalSwipe,
+            journalMoodPills:
+                typeof rawPrefs.journalMoodPills === 'boolean'
+                    ? rawPrefs.journalMoodPills
+                    : DEFAULT_PREFERENCES.journalMoodPills,
         },
         ultimateGoal: {
             name: typeof rawGoal.name === 'string' ? rawGoal.name : DEFAULT_ULTIMATE_GOAL.name,
