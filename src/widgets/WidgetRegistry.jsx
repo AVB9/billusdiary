@@ -5,13 +5,15 @@ import { useRef, useEffect, useState, lazy } from 'react';
 // =============================================================================
 // ASYNC WIDGET IMPORTS (Code Splitting)
 // =============================================================================
-const WordleWidget = lazy(() => import('@widgets/wordle/WordleWidget'));
 const HorizonWidget = lazy(() => import('@widgets/horizon/HorizonWidget'));
 const TodaysMastiWidget = lazy(() => import('@widgets/todays-masti/TodaysMastiWidget'));
 const ScratchpadWidget = lazy(() => import('@widgets/scratchpad/ScratchpadWidget'));
-const HabitsWidget = lazy(() => import('@widgets/habits/HabitsWidget'));
 const FocusWidget = lazy(() => import('@widgets/focus/FocusWidget'));
+const HabitsWidget = lazy(() => import('@widgets/habits/HabitsWidget'));
 const BooknookWidget = lazy(() => import('@widgets/booknook/BooknookWidget'));
+const MeoartistWidget = lazy(() => import('@widgets/meoartist/MeoartistWidget'));
+const WordleWidget = lazy(() => import('@widgets/wordle/WordleWidget'));
+const TriviaWidget = lazy(() => import('@widgets/trivia/TriviaWidget'));
 
 // =============================================================================
 // TELEMETRY HOC
@@ -60,7 +62,7 @@ const withTelemetry = (WrappedComponent, widgetType) => {
 };
 
 // =============================================================================
-// REGISTRY DICTIONARY
+// REGISTRY DICTIONARY (Full 9-Widget V1 Roster: 7 Core + 2 Play)
 // Desktop: completely free-resize (only minDW/minDH floors).
 // Mobile: global 4×1 min and 12×3 max enforced by Grid.jsx; optional
 //         allowedMobileSizes snaps mobile resizing to clean discrete steps.
@@ -113,11 +115,31 @@ export const WIDGET_DICTIONARY = {
         oDW: 4, oDH: 2, minDW: 4, minDH: 2,
         oMW: 12, oMH: 2, minMW: 6, minMH: 2,
     },
+    'meoartist': {
+        name: 'Meoartist',
+        category: 'Core',
+        component: withTelemetry(MeoartistWidget, 'meoartist'),
+        oDW: 4, oDH: 2, minDW: 4, minDH: 2,
+        oMW: 12, oMH: 2, minMW: 6, minMH: 2,
+        allowedMobileSizes: [
+            [6, 2],
+            [12, 2],
+            [12, 3],
+        ],
+    },
     'wordle': {
         name: 'Wordle',
         category: 'Play',
         component: withTelemetry(WordleWidget, 'wordle'),
         oDW: 4, oDH: 4, minDW: 3, minDH: 3,
+        oMW: 12, oMH: 3, minMW: 12, minMH: 3,
+        allowedMobileSizes: [[12, 3]],
+    },
+    'trivia': {
+        name: 'Trivia',
+        category: 'Play',
+        component: withTelemetry(TriviaWidget, 'trivia'),
+        oDW: 4, oDH: 3, minDW: 3, minDH: 3,
         oMW: 12, oMH: 3, minMW: 12, minMH: 3,
         allowedMobileSizes: [[12, 3]],
     },
