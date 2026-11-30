@@ -473,6 +473,8 @@ export default function JournalTab({ uid = null, isActive = true }) {
                 px: { xs: '20px', sm: '28px' },
                 pt: 'calc(88px + env(safe-area-inset-top, 0px))',
                 pb: 'calc(115px + var(--safe-bottom))',
+                minHeight: '100dvh',
+                boxSizing: 'border-box',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '20px',
@@ -532,11 +534,12 @@ export default function JournalTab({ uid = null, isActive = true }) {
                         }}
                     />
 
-                    {/* 2. SEPARATE SMOKED-GLASS MOOD PILLS BOX (Hidden while mobile keyboard is open) */}
+                    {/* 2. SEPARATE SMOKED-GLASS MOOD PILLS BOX (Anchored in lower viewport, hidden while mobile keyboard is open) */}
                     {!hideMoodBox && (
                         <GlassPanel
                             data-no-date-swipe="true"
                             sx={{
+                                mt: 'auto',
                                 p: '14px 16px 16px',
                                 borderRadius: 'var(--rad-lg)',
                                 gap: '10px',

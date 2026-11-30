@@ -6,11 +6,17 @@ import {
     DEFAULT_SUBJECT_GROUPS,
     DEFAULT_THEME,
     DEFAULT_USER_PROFILE,
+    getCachedTheme,
     getSavedBgImage,
     subscribeToSubjects,
     subscribeToUserProfile,
 } from '@services/userdb';
 import { UserDataContext } from '@/hooks/userDataContext';
+
+const INITIAL_PROFILE = {
+    ...DEFAULT_USER_PROFILE,
+    theme: getCachedTheme() || DEFAULT_THEME,
+};
 
 /**
  * Holds shared real-time Firestore subscriptions for the authenticated user
@@ -20,7 +26,7 @@ import { UserDataContext } from '@/hooks/userDataContext';
 export default function UserDataProvider({ uid, children }) {
     const [profileState, setProfileState] = useState({
         uid: null,
-        data: DEFAULT_USER_PROFILE,
+        data: INITIAL_PROFILE,
         error: null,
     });
     const [subjectsState, setSubjectsState] = useState({
@@ -67,7 +73,7 @@ export default function UserDataProvider({ uid, children }) {
         };
     }, [uid]);
 
-    const profile = uid && profileState.uid === uid ? profileState.data : DEFAULT_USER_PROFILE;
+    const profile = uid && profileState.uid === uid ? profileState.data : INITIAL_PROFILE;
     const profileLoading = Boolean(uid) && profileState.uid !== uid && !profileState.error;
     const profileError = uid && profileState.uid === uid ? profileState.error : null;
 
@@ -76,11 +82,13 @@ export default function UserDataProvider({ uid, children }) {
     const subjectsLoading = Boolean(uid) && subjectsState.uid !== uid && !subjectsState.error;
     const subjectsError = uid && subjectsState.uid === uid ? subjectsState.error : null;
 
-    // Keep DOM CSS variables synced with the saved Firestore theme
-    const themePrimary = profile.theme.primary;
-    const themeBg = profile.theme.bg;
-    const themeText = profile.theme.text;
-    const themeBgFrost = profile.theme.bgFrost ?? DEFAULT_THEME.bgFrost;
+    // Per-device theme: honor this device's saved theme if present so different devices can use different themes
+    const localDeviceTheme = getCachedTheme();
+    const effectiveTheme = localDeviceTheme || profile.theme || DEFAULT_THEME;
+    const themePrimary = effectiveTheme.primary;
+    const themeBg = effectiveTheme.bg;
+    const themeText = effectiveTheme.text;
+    const themeBgFrost = effectiveTheme.bgFrost ?? DEFAULT_THEME.bgFrost;
 
     useEffect(() => {
         applyThemeToDOM({

@@ -72,14 +72,14 @@ export default function Greetings() {
                 position: 'relative',
                 width: '100%',
                 mt: '-20px',
-                pt: isDesktop ? '28px' : '58px',
-                pb: isDesktop ? '12px' : '8px',
+                pt: isDesktop ? '20px' : '46px',
+                pb: isDesktop ? '6px' : '2px',
             }}
         >
             {/* Illustrated 2D SVG hanging money-plant vines & accent flower racemes framing Billu */}
             <BotanicalCanopy isDesktop={isDesktop} />
 
-            {/* Mobile: floating 3D golden-yellow & lavender bouquet centered at the top of the viewport */}
+            {/* Mobile: floating 3D golden-yellow & lavender bouquet behind SleepingCat */}
             {!isDesktop && (
                 <FloatingBouquet
                     width={104}
@@ -89,12 +89,12 @@ export default function Greetings() {
                         top: '2px',
                         left: '50%',
                         transform: 'translateX(-50%)',
-                        zIndex: 3,
+                        zIndex: 1,
                     }}
                 />
             )}
 
-            {/* Desktop: side-by-side greeting + scaled-up Billu | Mobile: centered stack */}
+            {/* Desktop: side-by-side greeting + scaled-up Billu | Mobile: tight centered stack */}
             <Box
                 className="greeting-header"
                 sx={{
@@ -105,12 +105,16 @@ export default function Greetings() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     textAlign: isDesktop ? 'left' : 'center',
-                    gap: isDesktop ? '36px' : '4px',
-                    py: isDesktop ? '14px' : '0px',
+                    gap: isDesktop ? '28px' : '0px',
+                    py: isDesktop ? '8px' : '0px',
                     px: '10px',
                 }}
             >
-                {!isDesktop && <SleepingCat compact showBouquet={false} width={214} height={142} />}
+                {!isDesktop && (
+                    <Box sx={{ mb: '-22px', lineHeight: 0 }}>
+                        <SleepingCat compact showBouquet={false} width={214} height={138} />
+                    </Box>
+                )}
 
                 <Box
                     className="greeting-text"
@@ -121,7 +125,7 @@ export default function Greetings() {
                     <h2
                         style={{
                             fontSize: isDesktop ? '2.15rem' : undefined,
-                            marginBottom: '6px',
+                            marginBottom: '4px',
                             textShadow: '0 2px 14px rgba(0, 0, 0, 0.45)',
                         }}
                     >
@@ -138,7 +142,7 @@ export default function Greetings() {
                     </p>
                 </Box>
 
-                {isDesktop && <SleepingCat compact width={295} height={212} />}
+                {isDesktop && <SleepingCat compact width={295} height={206} />}
             </Box>
         </Box>
     );

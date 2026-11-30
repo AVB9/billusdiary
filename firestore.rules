@@ -2,22 +2,72 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Per-user root document (keep small)
+    // Per-user root document & all subcollections: STRICTLY owner-only privacy boundary
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
 
-      // Widgets subcollection: each widget doc belongs to the owning user
       match /widgets/{widgetId} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
 
-      // Generic subcollections under user are owner-only
       match /{subcollection=**}/{docId} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
     }
 
-    // Public leaderboards (per-date). Writes must be by the user matching the document id.
+    // Universal Multiplayer Squads (Wordle, Trivia)
+    match /rooms/{code} {
+      // Signed-in members can read their squad; signed-in users can look up open squads by code
+      allow read: if request.auth != null
+        && (request.auth.uid in resource.data.memberUids || resource.data.isOpen == true);
+
+      // Creating a squad: strict schema & creator must be owner + initial member
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'code', 'name', 'widgetType', 'ownerUid', 'memberUids', 'members', 'isOpen', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.code == code
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.widgetType in ['wordle', 'trivia']
+        && request.resource.data.memberUids is list
+        && request.auth.uid in request.resource.data.memberUids
+        && request.resource.data.isOpen is bool;
+
+      // Updating a squad: owner update, joining an open squad, or a member leaving
+      allow update: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'code', 'name', 'widgetType', 'ownerUid', 'memberUids', 'members', 'isOpen', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.widgetType == resource.data.widgetType
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && (
+          resource.data.ownerUid == request.auth.uid
+          || (resource.data.isOpen == true && request.auth.uid in request.resource.data.memberUids)
+          || (request.auth.uid in resource.data.memberUids && !(request.auth.uid in request.resource.data.memberUids))
+        );
+
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+
+      // Daily score projections: members read all; each member writes only their own score
+      match /scores/{scoreId} {
+        allow read: if request.auth != null
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(code)).data.memberUids;
+
+        allow create, update: if request.auth != null
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(code)).data.memberUids
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'displayName', 'dateKey', 'widgetType', 'score', 'maxScore', 'status', 'attempts', 'updatedAt'
+          ])
+          && request.resource.data.widgetType in ['wordle', 'trivia']
+          && request.resource.data.status in ['won', 'lost', 'revealed', 'completed'];
+
+        allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      }
+    }
+
+    // Legacy public Wordle leaderboards (per-date)
     match /wordle_leaderboards/{date}/scores/{uid} {
       allow read: if true;
       allow create, update: if request.auth != null
@@ -25,17 +75,6 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['score','status','timestamp'])
         && (request.resource.data.score is number || request.resource.data.score == null)
         && (request.resource.data.status in ['won','lost','revealed']);
-    }
-
-    // Public/shared namespace for cross-user data like rooms or templates
-    match /public/{widgetType}/{docId=**} {
-      allow read: if true;
-
-      // Create: must include an ownerUid equal to request.auth.uid
-      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
-
-      // Update/Delete: only owner can modify
-      allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
     }
 
     // Fallback: deny everything else

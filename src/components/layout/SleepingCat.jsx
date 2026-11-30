@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { buildSpecialBouquet } from '@layout/specialBouquet';
 
 function createTextSprite(THREE, text, color, fontSize = 54) {
@@ -53,20 +53,21 @@ function createHeartSprite(THREE, color = '#f497a9') {
   return new THREE.Sprite(material);
 }
 
-function createSoftFurTexture(THREE, patches) {
+function createSoftFurTexture(THREE, patches, texSize = 512) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = texSize;
+  canvas.height = texSize;
   const ctx = canvas.getContext('2d');
+  const scaleFactor = texSize / 512;
 
   ctx.fillStyle = '#f4e4d4';
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, texSize, texSize);
 
   patches.forEach(({ x, y, rx, ry, rot = 0, color = '#d9935f', alpha = 0.92 }) => {
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x * scaleFactor, y * scaleFactor);
     ctx.rotate(rot);
-    ctx.scale(rx / 100, ry / 100);
+    ctx.scale((rx * scaleFactor) / 100, (ry * scaleFactor) / 100);
     const grad = ctx.createRadialGradient(0, 0, 26, 0, 0, 100);
     grad.addColorStop(0, color);
     grad.addColorStop(0.68, color);
@@ -85,27 +86,7 @@ function createSoftFurTexture(THREE, patches) {
   return tex;
 }
 
-function createTailTexture(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 256, 0);
-  grad.addColorStop(0, '#d9935f');
-  grad.addColorStop(0.32, '#c87e4b');
-  grad.addColorStop(0.45, '#d9935f');
-  grad.addColorStop(0.62, '#c87e4b');
-  grad.addColorStop(0.76, '#d9935f');
-  grad.addColorStop(0.88, '#f4e4d4');
-  grad.addColorStop(1, '#f8ece0');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 64);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
 
 function createTaperedTubeGeometry(THREE, curve, tubularSegments, radialSegments, rStart, rEnd) {
   const frames = curve.computeFrenetFrames(tubularSegments, false);
@@ -243,9 +224,9 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
-      powerPreference: 'high-performance',
+      powerPreference: 'default',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -261,8 +242,9 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
     const keyLight = new THREE.DirectionalLight(0xffddb8, 1.38);
     keyLight.position.set(3.2, 4.8, 3.0);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    const shadowSize = compact ? 512 : 1024;
+    keyLight.shadow.mapSize.width = shadowSize;
+    keyLight.shadow.mapSize.height = shadowSize;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
@@ -325,19 +307,20 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
       stageGroup.add(bouquetPivot);
     }
 
-    // Soft painted organic fur textures
+    // Soft painted organic fur textures (256px on compact for 4x lower VRAM)
+    const furTexSize = compact ? 256 : 512;
     const bodyFurTex = createSoftFurTexture(THREE, [
       { x: 255, y: 120, rx: 145, ry: 95, rot: -0.15, color: '#d8915d', alpha: 0.94 },
       { x: 165, y: 165, rx: 105, ry: 78, rot: 0.25, color: '#cc824e', alpha: 0.82 },
       { x: 350, y: 175, rx: 92, ry: 70, rot: -0.3, color: '#df9d6b', alpha: 0.78 },
-    ]);
+    ], furTexSize);
 
     const headFurTex = createSoftFurTexture(THREE, [
       { x: 180, y: 105, rx: 118, ry: 88, rot: -0.2, color: '#d8915d', alpha: 0.92 },
       { x: 340, y: 120, rx: 84, ry: 66, rot: 0.28, color: '#df9c6a', alpha: 0.85 },
-    ]);
+    ], furTexSize);
 
-    const tailTex = createTailTexture(THREE);
+
 
     const bodyFurMat = new THREE.MeshStandardMaterial({
       map: bodyFurTex,
@@ -359,11 +342,7 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
       roughness: 0.85,
       metalness: 0.01,
     });
-    const tailMat = new THREE.MeshStandardMaterial({
-      map: tailTex,
-      roughness: 0.86,
-      metalness: 0.01,
-    });
+
     const innerEarMat = new THREE.MeshStandardMaterial({
       color: 0xf2a7b3,
       roughness: 0.72,
@@ -733,9 +712,17 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
     resizeObserver.observe(container);
 
     let animId = 0;
+    let isInView = true;
+    let isTabVisible = !document.hidden;
     const clock = new THREE.Clock();
 
+    const shouldRun = () => isInView && isTabVisible && !disposed;
+
     const animate = () => {
+      if (!shouldRun()) {
+        animId = 0;
+        return;
+      }
       animId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.getElapsedTime();
@@ -900,20 +887,71 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
       renderer.render(scene, camera);
     };
 
+      const syncLoop = () => {
+        if (shouldRun()) {
+          if (!animId) {
+            clock.getDelta();
+            renderer.render(scene, camera); // synchronous paint eliminates blank tab-switch flash
+            animate();
+          }
+        } else if (animId) {
+          cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      };
+
+      const io =
+        typeof IntersectionObserver !== 'undefined'
+          ? new IntersectionObserver(
+              (entries) => {
+                isInView = Boolean(entries[0]?.isIntersecting);
+                syncLoop();
+              },
+              { threshold: 0.02 }
+            )
+          : null;
+      if (io) io.observe(container);
+
+      const onVisibilityChange = () => {
+        isTabVisible = !document.hidden;
+        syncLoop();
+      };
+      const onHomeActive = () => {
+        isInView = true;
+        syncLoop();
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('BILLU_HOME_ACTIVE', onHomeActive);
+
+      renderer.render(scene, camera);
+      window.dispatchEvent(new CustomEvent('BILLU_HERO_READY'));
       animate();
 
       cleanupScene = () => {
-        cancelAnimationFrame(animId);
+        if (animId) cancelAnimationFrame(animId);
+        if (io) io.disconnect();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('BILLU_HOME_ACTIVE', onHomeActive);
         resizeObserver.disconnect();
         renderer.domElement.removeEventListener('pointermove', handlePointerMove);
         renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
         renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+        if (disposeBouquet) disposeBouquet();
+        scene.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach((m) => {
+              if (m.map) m.map.dispose();
+              m.dispose();
+            });
+          }
+        });
         bodyFurTex.dispose();
         headFurTex.dispose();
-        tailTex.dispose();
+
         outerEarGeo.dispose();
         innerEarGeo.dispose();
-        if (disposeBouquet) disposeBouquet();
         renderer.dispose();
         if (renderer.domElement.parentNode === container) {
           container.removeChild(renderer.domElement);

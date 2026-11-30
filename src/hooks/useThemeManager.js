@@ -4,18 +4,21 @@ import {
     applyThemeToDOM,
     BG_IMAGE_EVENT,
     DEFAULT_THEME,
+    getCachedTheme,
     getSavedBgImage,
     setSavedBgImage,
 } from '@services/userdb';
+import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { extractGhibliPalette } from '@/utils/paletteExtractor';
 
 export const THEME_PRESETS = {
     dark: { primary: '#ff3b3b', bg: '#0a0a0a', text: '#ffffff' },
-    light: { primary: '#2196f3', bg: '#f5f5f7', text: '#1d1d1f' },
+    billu: { primary: '#bfa536', bg: '#230f2b', text: '#ffffff' },
 };
 
 const AUTO_PALETTE_STORAGE_KEY = 'billu_auto_palette_v1';
+const SAVED_THEMES_WIDGET_KEY = 'saved_themes';
 
 function readSavedAutoPalette() {
     if (typeof window === 'undefined') return null;
@@ -68,14 +71,16 @@ function compressImageToDataUrl(file, maxDimension = 1600, quality = 0.82) {
 }
 
 export function useThemeManager(uid) {
-    const { profile, updateTheme } = useUserProfile(uid);
-    const savedTheme = profile.theme || DEFAULT_THEME;
+    const { profile } = useUserProfile(uid);
+    // Per-device active theme: prefer this device's cached theme so each device can wear its own theme
+    const savedTheme = getCachedTheme() || profile.theme || DEFAULT_THEME;
     const savedKey = `${savedTheme.primary}|${savedTheme.bg}|${savedTheme.text}|${savedTheme.bgFrost ?? DEFAULT_THEME.bgFrost}`;
 
     const [draftState, setDraftState] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
     const [bgImage, setBgImage] = useState(() => getSavedBgImage());
     const [autoPalette, setAutoPalette] = useState(() => readSavedAutoPalette());
+    const [savedThemes, setSavedThemes] = useState([]);
 
     useEffect(() => {
         const onBgChange = (e) => {
@@ -84,6 +89,20 @@ export function useThemeManager(uid) {
         window.addEventListener(BG_IMAGE_EVENT, onBgChange);
         return () => window.removeEventListener(BG_IMAGE_EVENT, onBgChange);
     }, []);
+
+    useEffect(() => {
+        const unsub = subscribeToWidgetDoc(
+            uid,
+            SAVED_THEMES_WIDGET_KEY,
+            { themes: [] },
+            (data) => {
+                if (Array.isArray(data?.themes)) {
+                    setSavedThemes(data.themes);
+                }
+            }
+        );
+        return () => unsub?.();
+    }, [uid]);
 
     const theme =
         draftState && draftState.forSavedKey === savedKey
@@ -155,6 +174,87 @@ export function useThemeManager(uid) {
         [applyAutoTheme, bgImage, savedKey, theme]
     );
 
+    const applySavedTheme = useCallback(
+        (savedItem) => {
+            if (!savedItem) return;
+            const next = {
+                ...theme,
+                primary: savedItem.primary,
+                bg: savedItem.bg,
+                text: savedItem.text,
+                ...(typeof savedItem.bgFrost === 'number' ? { bgFrost: savedItem.bgFrost } : {}),
+            };
+            applyThemeToDOM(next);
+            setDraftState({ forSavedKey: savedKey, theme: next });
+        },
+        [savedKey, theme]
+    );
+
+    const saveNamedTheme = useCallback(
+        async (rawName) => {
+            const name = String(rawName || '').trim().slice(0, 28);
+            setIsSaving(true);
+            try {
+                // Persist active theme per-device (caches to billu_cached_theme_v1)
+                applyThemeToDOM(theme);
+                setDraftState(null);
+                if (name) {
+                    const entry = {
+                        id: `theme-${Date.now()}`,
+                        name,
+                        primary: theme.primary,
+                        bg: theme.bg,
+                        text: theme.text,
+                        bgFrost: theme.bgFrost ?? DEFAULT_THEME.bgFrost,
+                    };
+                    const filtered = savedThemes.filter(
+                        (t) => t.name.toLowerCase() !== name.toLowerCase()
+                    );
+                    const nextList = [entry, ...filtered];
+                    setSavedThemes(nextList);
+                    await saveWidgetDoc(uid, SAVED_THEMES_WIDGET_KEY, { themes: nextList });
+                }
+                return { ok: true };
+            } catch (err) {
+                return { ok: false, error: err?.message || 'Could not save theme.' };
+            } finally {
+                setIsSaving(false);
+            }
+        },
+        [theme, savedThemes, uid]
+    );
+
+    const renameSavedTheme = useCallback(
+        async (id, rawNewName) => {
+            const cleaned = String(rawNewName || '').trim().slice(0, 28);
+            if (!cleaned) return { ok: false, error: 'Theme name cannot be empty.' };
+            const nextList = savedThemes.map((t) =>
+                t.id === id ? { ...t, name: cleaned } : t
+            );
+            setSavedThemes(nextList);
+            try {
+                await saveWidgetDoc(uid, SAVED_THEMES_WIDGET_KEY, { themes: nextList });
+                return { ok: true };
+            } catch {
+                return { ok: true };
+            }
+        },
+        [savedThemes, uid]
+    );
+
+    const deleteSavedTheme = useCallback(
+        async (id) => {
+            const nextList = savedThemes.filter((t) => t.id !== id);
+            setSavedThemes(nextList);
+            try {
+                await saveWidgetDoc(uid, SAVED_THEMES_WIDGET_KEY, { themes: nextList });
+            } catch {
+                // saved locally
+            }
+        },
+        [savedThemes, uid]
+    );
+
     const uploadBgImage = useCallback(
         async (file) => {
             if (!file) return { ok: false, error: 'No file selected.' };
@@ -162,7 +262,6 @@ export function useThemeManager(uid) {
                 const dataUrl = await compressImageToDataUrl(file);
                 setSavedBgImage(dataUrl);
                 setBgImage(dataUrl);
-                // Immediately extract and preview a harmonious Ghibli pastel palette
                 const palette = await extractGhibliPalette(dataUrl);
                 writeSavedAutoPalette(palette);
                 setAutoPalette(palette);
@@ -184,28 +283,22 @@ export function useThemeManager(uid) {
         setAutoPalette(null);
     }, []);
 
-    const saveTheme = useCallback(async () => {
-        setIsSaving(true);
-        try {
-            const result = await updateTheme(theme);
-            if (result.ok) {
-                setDraftState(null);
-            }
-            return result;
-        } finally {
-            setIsSaving(false);
-        }
-    }, [theme, updateTheme]);
+    const saveTheme = useCallback(async () => saveNamedTheme(''), [saveNamedTheme]);
 
     return {
         theme,
         bgImage,
         autoPalette,
+        savedThemes,
         previewColor,
         previewFrost,
         uploadBgImage,
         removeBgImage,
         saveTheme,
+        saveNamedTheme,
+        renameSavedTheme,
+        applySavedTheme,
+        deleteSavedTheme,
         applyPreset,
         isSaving,
     };

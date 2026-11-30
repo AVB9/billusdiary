@@ -1,22 +1,27 @@
 // src/App.jsx
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useContext, useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import BottomNav from '@layout/BottomNav';
 import DevPanel from '@layout/DevPanel';
+import AppPreloader from '@layout/AppPreloader';
 import { AppBootSkeleton } from '@ui/Skeleton';
-
-const WordleStandalone = lazy(() => import('@widgets/wordle/Wordle'));
-
 import { loginAsGuest, subscribeToAuthChanges } from './services/auth';
 import UserDataProvider from '@/hooks/UserDataProvider';
-
-// THE NEW REGISTRY IMPORT
+import { UserDataContext } from '@/hooks/userDataContext';
 import { TAB_REGISTRY } from '@tabs/TabRegistry';
+
+const WordleStandalone = lazy(() => import('@widgets/wordle/Wordle'));
 
 const LOCAL_GUEST_USER = {
     uid: null,
     isAnonymous: true,
     isLocalGuest: true,
+};
+
+const ConditionalDevPanel = ({ user }) => {
+    const { profile } = useContext(UserDataContext);
+    if (!profile?.preferences?.devPanel) return null;
+    return <DevPanel user={user} />;
 };
 
 // ============================================================================
@@ -27,7 +32,10 @@ const MainOS = ({ activeIndex, handleTabChange, user, activeTabs }) => (
         <main id="app-container">
             <div style={{ width: '100%' }}>
                 {activeTabs.map((tab, idx) => (
-                    <div key={tab.id} style={{ display: activeIndex === idx ? 'block' : 'none', width: '100%' }}>
+                    <div
+                        key={tab.id}
+                        style={{ display: activeIndex === idx ? 'block' : 'none', width: '100%' }}
+                    >
                         {React.cloneElement(tab.component, {
                             uid: user?.uid || null,
                             isActive: activeIndex === idx,
@@ -44,15 +52,13 @@ export default function App() {
     const [user, setUser] = useState(null);
     const [isAuthLoading, setIsAuthLoading] = useState(true);
 
-    // DYNAMIC CONFIGURATION (Later, fetch these two from Firebase!)
     const [navConfig] = useState(['journal', 'planner', 'home', 'todo', 'settings']);
     const [defaultTabId] = useState('home');
 
-    // Resolve IDs to actual component objects using the new TabRegistry
-    const activeTabs = navConfig.map(id => TAB_REGISTRY[id]).filter(Boolean);
+    const activeTabs = navConfig.map((id) => TAB_REGISTRY[id]).filter(Boolean);
 
-    // Initial starting index based on the defaultTabId inside the user's config
-    const startingIndex = navConfig.indexOf(defaultTabId) !== -1 ? navConfig.indexOf(defaultTabId) : 0;
+    const startingIndex =
+        navConfig.indexOf(defaultTabId) !== -1 ? navConfig.indexOf(defaultTabId) : 0;
     const [activeIndex, setActiveIndex] = useState(startingIndex);
 
     const scrollPositions = useRef({});
@@ -70,8 +76,6 @@ export default function App() {
                 return;
             }
 
-            // No signed-in user: silently create an anonymous guest session once,
-            // and fall back to instant local guest access if auth/emulator is unavailable.
             if (!guestAttemptedRef.current) {
                 guestAttemptedRef.current = true;
                 loginAsGuest()
@@ -102,7 +106,6 @@ export default function App() {
         setActiveIndex(newIndex);
     };
 
-    // Cross-tab navigation event (e.g., "+ Add Subject" in Todo jumps straight to Settings -> Subjects)
     useEffect(() => {
         const handleNavigateTab = (e) => {
             const { tabId, sectionId } = e.detail || {};
@@ -131,28 +134,36 @@ export default function App() {
 
     useEffect(() => {
         if (!user) return;
-        // Look up by dynamic ID string instead of fixed position
         if (navConfig[activeIndex] === 'home') {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            // Trigger synchronous 3D canvas repaint so Cat & Bouquet never flash on tab return
+            window.dispatchEvent(new CustomEvent('BILLU_HOME_ACTIVE'));
         } else {
             const savedScroll = scrollPositions.current[activeIndex] || 0;
             window.scrollTo({ top: savedScroll, left: 0, behavior: 'instant' });
         }
     }, [activeIndex, user, navConfig]);
 
-    if (isAuthLoading) {
-        return <AppBootSkeleton />;
-    }
-
     const activeUser = user || LOCAL_GUEST_USER;
 
     return (
         <UserDataProvider uid={activeUser.uid}>
-            <DevPanel user={activeUser} />
+            <AppPreloader isAuthLoading={isAuthLoading} user={activeUser} />
+            <ConditionalDevPanel user={activeUser} />
 
             <Suspense fallback={<AppBootSkeleton />}>
                 <Routes>
-                    <Route path="/" element={<MainOS activeIndex={activeIndex} handleTabChange={handleTabChange} user={activeUser} activeTabs={activeTabs} />} />
+                    <Route
+                        path="/"
+                        element={
+                            <MainOS
+                                activeIndex={activeIndex}
+                                handleTabChange={handleTabChange}
+                                user={activeUser}
+                                activeTabs={activeTabs}
+                            />
+                        }
+                    />
                     <Route path="/wordle" element={<WordleStandalone user={activeUser} />} />
                 </Routes>
             </Suspense>

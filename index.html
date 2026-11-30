@@ -2,12 +2,67 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="src/assets/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/billu-icon.svg" />
+    <link rel="apple-touch-icon" href="/billu-icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Billu" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Billu's Diary</title>
+    <style>
+      #billu-boot-cover {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--color-bg, #0a0a0a);
+        z-index: 10000;
+      }
+      #billu-boot-cover::before {
+        content: '';
+        position: absolute;
+        width: 175px;
+        height: 175px;
+        background: var(--color-primary, #bfa536);
+        filter: blur(72px);
+        opacity: 0.2;
+        border-radius: 50%;
+      }
+    </style>
+    <script>
+      // Synchronous pre-paint theme hydration (eliminates default red flash on boot)
+      (function () {
+        try {
+          var raw = localStorage.getItem('billu_cached_theme_v1');
+          if (!raw) return;
+          var t = JSON.parse(raw);
+          var r = document.documentElement;
+          if (t.primary) r.style.setProperty('--color-primary', t.primary);
+          if (t.bg) {
+            r.style.setProperty('--color-bg', t.bg);
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', t.bg);
+            var h = t.bg.replace('#', '');
+            if (/^[0-9a-fA-F]{6}$/.test(h)) {
+              var lum = (0.2126 * parseInt(h.slice(0, 2), 16) + 0.7152 * parseInt(h.slice(2, 4), 16) + 0.0722 * parseInt(h.slice(4, 6), 16)) / 255;
+              r.style.setProperty('--glass-ink', lum > 0.52 ? '#000000' : '#ffffff');
+            }
+          }
+          if (t.text) r.style.setProperty('--color-text', t.text);
+          if (typeof t.bgFrost === 'number') r.style.setProperty('--bg-frost', t.bgFrost + 'px');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="billu-boot-cover" aria-label="Loading Billu's Diary"></div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

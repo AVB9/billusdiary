@@ -92,6 +92,10 @@ export default function SystemModal({
                 p: isMobile ? '10px 20px calc(20px + env(safe-area-inset-bottom, 12px))' : 3,
                 display: 'flex',
                 flexDirection: 'column',
+                width: '100%',
+                maxWidth: '100%',
+                boxSizing: 'border-box',
+                overflowX: 'hidden',
                 touchAction: isMobile ? 'pan-y' : 'auto',
             }}
         >
@@ -147,7 +151,17 @@ export default function SystemModal({
             <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 2.5 }} />
 
             {/* 2. MODAL CONTENT */}
-            <Box sx={{ width: '100%', mb: 2.5, overflowY: 'auto', maxHeight: '58vh' }}>
+            <Box
+                sx={{
+                    width: '100%',
+                    minWidth: 0,
+                    boxSizing: 'border-box',
+                    mb: 2.5,
+                    overflowY: 'auto',
+                    overflowX: 'hidden',
+                    maxHeight: '58vh',
+                }}
+            >
                 {children}
             </Box>
 

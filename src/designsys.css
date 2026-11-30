@@ -50,10 +50,13 @@
     --pad-lg: 20px;
     --pad-xl: 25px;
 
-    /* Radii & Borders */
+    /* Radii & Borders (Apple Concentric Nested Radius Scale: outer - pad = inner) */
     --rad-sm: 10px;
-    --rad-md: 12px;
+    --rad-control: 12px;
+    --rad-md: 14px;
+    --rad-inner: 14px;
     --rad-lg: 20px;
+    --rad-outer: 20px;
     --rad-pill: 50px;
     --rad-circle: 50%;
 
@@ -67,8 +70,9 @@
     --shadow-inset: inset 0 0 0 1px var(--color-primary);
 
     /* Animations & Fonts */
-    --trans-fast: all 0.2s ease;
-    --trans-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --trans-fast: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    --trans-smooth: all 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     --trans-slow: all 0.8s ease-in-out;
     --font-main: 'Nova Flat', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }

@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
+import { PillButton } from '@ui/Button';
 import SystemModal from '@modals/SystemModal';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
@@ -162,30 +163,14 @@ export default function HabitsWidget() {
                             )}
                         </Box>
 
-                        <Box
-                            component="button"
-                            type="button"
+                        <PillButton
+                            variant="tint"
+                            size="sm"
                             onClick={() => setIsModalOpen(true)}
                             aria-label="Manage habits"
-                            sx={{
-                                border: 'none',
-                                outline: 'none',
-                                cursor: 'pointer',
-                                px: 1.25,
-                                py: 0.4,
-                                borderRadius: '14px',
-                                background: 'color-mix(in srgb, var(--color-primary) 18%, transparent)',
-                                color: 'var(--color-primary)',
-                                fontFamily: 'inherit',
-                                fontSize: '0.74rem',
-                                fontWeight: 700,
-                                lineHeight: 1.2,
-                                transition: 'transform 0.15s ease, background 0.15s ease',
-                                '&:active': { transform: 'scale(0.94)' },
-                            }}
                         >
                             + Add
-                        </Box>
+                        </PillButton>
                     </Box>
 
                     {/* Habit rows */}

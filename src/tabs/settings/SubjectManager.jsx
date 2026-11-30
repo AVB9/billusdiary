@@ -1,7 +1,6 @@
 // src/tabs/settings/SubjectManager.jsx
 import { Fragment, useState } from 'react';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
@@ -11,7 +10,7 @@ import GlassInput from '@ui/GlassInput';
 import Pill from '@ui/Pill';
 import PillTray from '@ui/PillTray';
 import { SettingsListSkeleton } from '@ui/Skeleton';
-import { SecondaryButton } from '@ui/Button';
+import { PillButton, SecondaryButton } from '@ui/Button';
 import { useToast } from '@ui/Toast';
 import SystemModal from '@modals/SystemModal';
 import { DEFAULT_FOLDER_ID, SUBJECT_COLOR_PALETTE } from '@services/userdb';
@@ -241,22 +240,9 @@ export default function SubjectManager({ uid }) {
         <Box id="settings-subjects-section" sx={{ scrollMarginTop: '24px' }}>
             <Box sx={styles.sectionHeaderRow}>
                 <Typography sx={styles.sectionCaption}>Subjects & Folders</Typography>
-                <Button
-                    size="small"
-                    variant="text"
-                    onClick={openCreateFolder}
-                    sx={{
-                        color: 'var(--color-primary)',
-                        fontWeight: 700,
-                        fontSize: '0.78rem',
-                        textTransform: 'none',
-                        minWidth: 0,
-                        px: 1,
-                        py: 0.25,
-                    }}
-                >
+                <PillButton variant="tint" size="sm" onClick={openCreateFolder}>
                     + New Folder
-                </Button>
+                </PillButton>
             </Box>
 
             <GlassPanel sx={styles.groupPanel}>
@@ -277,57 +263,27 @@ export default function SubjectManager({ uid }) {
                                 )}
                                 <Box sx={styles.folderRow}>
                                     <Box sx={styles.folderHeader}>
-                                        {folder.isDeletable ? (
-                                            <Box
-                                                component="button"
-                                                type="button"
-                                                onClick={() => openEditFolder(folder)}
-                                                sx={styles.folderTitleBtn}
-                                                title="Tap to rename or delete folder"
-                                            >
-                                                <Box
-                                                    component="span"
-                                                    sx={{
-                                                        overflow: 'hidden',
-                                                        textOverflow: 'ellipsis',
-                                                        whiteSpace: 'nowrap',
-                                                    }}
-                                                >
-                                                    {folder.name}
-                                                </Box>
-                                                <Typography
-                                                    component="span"
-                                                    sx={{
-                                                        fontSize: '0.72rem',
-                                                        fontWeight: 700,
-                                                        color: 'var(--color-text-muted)',
-                                                    }}
-                                                >
-                                                    Edit ›
-                                                </Typography>
-                                            </Box>
-                                        ) : (
-                                            <Typography
-                                                sx={{
-                                                    fontSize: '0.92rem',
-                                                    fontWeight: 700,
-                                                    color: 'var(--color-text)',
-                                                }}
-                                            >
-                                                {folder.name}
-                                            </Typography>
-                                        )}
-
                                         <Typography
+                                            noWrap
                                             sx={{
-                                                fontSize: '0.72rem',
+                                                fontSize: '0.92rem',
                                                 fontWeight: 700,
-                                                color: 'var(--color-text-muted)',
+                                                color: 'var(--color-text)',
+                                                minWidth: 0,
                                             }}
                                         >
-                                            {subjects.length}{' '}
-                                            {subjects.length === 1 ? 'subject' : 'subjects'}
+                                            {folder.name}
                                         </Typography>
+
+                                        {folder.isDeletable && (
+                                            <PillButton
+                                                variant="tint"
+                                                size="sm"
+                                                onClick={() => openEditFolder(folder)}
+                                            >
+                                                Edit
+                                            </PillButton>
+                                        )}
                                     </Box>
 
                                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>

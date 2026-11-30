@@ -13,6 +13,27 @@ export const DEFAULT_THEME = {
 
 export const BG_IMAGE_STORAGE_KEY = 'billu_bg_image_v1';
 export const BG_IMAGE_EVENT = 'BILLU_BG_IMAGE_UPDATED';
+export const CACHED_THEME_STORAGE_KEY = 'billu_cached_theme_v1';
+
+export function getCachedTheme() {
+    if (typeof window === 'undefined') return null;
+    try {
+        const raw = localStorage.getItem(CACHED_THEME_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+            return {
+                primary: parsed.primary || DEFAULT_THEME.primary,
+                bg: parsed.bg || DEFAULT_THEME.bg,
+                text: parsed.text || DEFAULT_THEME.text,
+                bgFrost: typeof parsed.bgFrost === 'number' ? parsed.bgFrost : DEFAULT_THEME.bgFrost,
+            };
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
 
 export function getSavedBgImage() {
     if (typeof window === 'undefined') return '';
@@ -52,6 +73,7 @@ export const DEFAULT_PREFERENCES = {
     touchPaws: false,
     globalSwipe: true,
     journalMoodPills: true,
+    devPanel: false,
 };
 
 export const DEFAULT_ULTIMATE_GOAL = {
@@ -140,6 +162,10 @@ export function normalizeUserProfile(rawData = {}) {
                 typeof rawPrefs.journalMoodPills === 'boolean'
                     ? rawPrefs.journalMoodPills
                     : DEFAULT_PREFERENCES.journalMoodPills,
+            devPanel:
+                typeof rawPrefs.devPanel === 'boolean'
+                    ? rawPrefs.devPanel
+                    : DEFAULT_PREFERENCES.devPanel,
         },
         ultimateGoal: {
             name: typeof rawGoal.name === 'string' ? rawGoal.name : DEFAULT_ULTIMATE_GOAL.name,
@@ -236,10 +262,28 @@ export function applyThemeToDOM(theme) {
     if (theme.bg) {
         root.style.setProperty('--color-bg', theme.bg);
         root.style.setProperty('--glass-ink', isLightHexColor(theme.bg) ? '#000000' : '#ffffff');
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', theme.bg);
     }
     if (theme.text) root.style.setProperty('--color-text', theme.text);
     if (typeof theme.bgFrost === 'number' && Number.isFinite(theme.bgFrost)) {
         root.style.setProperty('--bg-frost', `${Math.min(36, Math.max(0, Math.round(theme.bgFrost)))}px`);
+    }
+    try {
+        localStorage.setItem(
+            CACHED_THEME_STORAGE_KEY,
+            JSON.stringify({
+                primary: theme.primary || DEFAULT_THEME.primary,
+                bg: theme.bg || DEFAULT_THEME.bg,
+                text: theme.text || DEFAULT_THEME.text,
+                bgFrost:
+                    typeof theme.bgFrost === 'number' && Number.isFinite(theme.bgFrost)
+                        ? Math.min(36, Math.max(0, Math.round(theme.bgFrost)))
+                        : DEFAULT_THEME.bgFrost,
+            })
+        );
+    } catch {
+        // ignore storage errors
     }
 }
 

@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
+import { PillButton } from '@ui/Button';
 import SystemModal from '@modals/SystemModal';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -190,48 +191,16 @@ export default function MeoartistWidget() {
                         </Typography>
 
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
-                            <Box
-                                component="button"
-                                type="button"
-                                onClick={handleRoll}
-                                sx={{
-                                    border: 'none',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    px: 1.25,
-                                    py: 0.42,
-                                    borderRadius: '14px',
-                                    background: 'color-mix(in srgb, var(--color-text) 10%, transparent)',
-                                    color: 'var(--color-text)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.73rem',
-                                    fontWeight: 700,
-                                    '&:active': { transform: 'scale(0.94)' },
-                                }}
-                            >
+                            <PillButton variant="neutral" size="sm" onClick={handleRoll}>
                                 Roll
-                            </Box>
-                            <Box
-                                component="button"
-                                type="button"
+                            </PillButton>
+                            <PillButton
+                                variant="tint"
+                                size="sm"
                                 onClick={() => handleApplyTheme(palette)}
-                                sx={{
-                                    border: 'none',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    px: 1.25,
-                                    py: 0.42,
-                                    borderRadius: '14px',
-                                    background: 'var(--color-primary)',
-                                    color: 'var(--color-bg)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.73rem',
-                                    fontWeight: 700,
-                                    '&:active': { transform: 'scale(0.94)' },
-                                }}
                             >
                                 Apply
-                            </Box>
+                            </PillButton>
                         </Box>
                     </Box>
 
@@ -309,47 +278,17 @@ export default function MeoartistWidget() {
                             gap: 0.75,
                         }}
                     >
-                        <Box
-                            component="button"
-                            type="button"
-                            onClick={handleSavePalette}
-                            sx={{
-                                border: 'none',
-                                outline: 'none',
-                                cursor: 'pointer',
-                                px: 1.15,
-                                py: 0.35,
-                                borderRadius: '12px',
-                                background: 'color-mix(in srgb, var(--color-text) 8%, transparent)',
-                                color: 'var(--color-text-muted)',
-                                fontFamily: 'inherit',
-                                fontSize: '0.72rem',
-                                fontWeight: 700,
-                            }}
-                        >
-                            + Save Palette
-                        </Box>
+                        <PillButton variant="neutral" size="sm" onClick={handleSavePalette}>
+                            + Save
+                        </PillButton>
 
-                        <Box
-                            component="button"
-                            type="button"
+                        <PillButton
+                            variant="neutral"
+                            size="sm"
                             onClick={() => setIsModalOpen(true)}
-                            sx={{
-                                border: 'none',
-                                outline: 'none',
-                                cursor: 'pointer',
-                                px: 1.15,
-                                py: 0.35,
-                                borderRadius: '12px',
-                                background: 'transparent',
-                                color: 'var(--color-text-muted)',
-                                fontFamily: 'inherit',
-                                fontSize: '0.72rem',
-                                fontWeight: 700,
-                            }}
                         >
                             Saved ({saved.length})
-                        </Box>
+                        </PillButton>
                     </Box>
                 </Box>
             </WidgetBase>

@@ -318,6 +318,7 @@ export default function BotanicalCanopy({ isDesktop = false }) {
                 pointerEvents: 'none',
                 zIndex: 0,
                 overflow: 'hidden',
+                contain: 'layout style paint',
                 maskImage: 'linear-gradient(to bottom, black 78%, transparent 100%)',
                 WebkitMaskImage: 'linear-gradient(to bottom, black 78%, transparent 100%)',
                 '@keyframes billuCanopySway': {

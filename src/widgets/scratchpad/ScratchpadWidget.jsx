@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
+import { PillButton } from '@ui/Button';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 
@@ -97,7 +98,7 @@ export default function ScratchpadWidget() {
                     gap: 0.75,
                 }}
             >
-                {/* TOP CORNER BAR: Left = Scratchpad label -> Clear button, Right = Copy button */}
+                {/* TOP CORNER BAR: Left = Scratchpad label -> Clear pill, Right = Copy pill */}
                 <Box
                     sx={{
                         display: 'flex',
@@ -108,36 +109,15 @@ export default function ScratchpadWidget() {
                         gap: 1,
                     }}
                 >
-                    {/* Upper-Left: plain text "Scratchpad" when empty, transforms into Clear pill-radius button when typing */}
                     {hasContent ? (
-                        <Box
-                            component="button"
-                            type="button"
+                        <PillButton
+                            variant="tint"
+                            size="sm"
                             onClick={handleClear}
                             aria-label="Clear scratchpad"
-                            sx={{
-                                border: 'none',
-                                outline: 'none',
-                                cursor: 'pointer',
-                                px: 1.45,
-                                py: 0.5,
-                                borderRadius: '14px',
-                                background: 'var(--color-primary)',
-                                color: 'var(--color-bg)',
-                                fontFamily: 'inherit',
-                                fontSize: '0.75rem',
-                                fontWeight: 700,
-                                lineHeight: 1.2,
-                                letterSpacing: '0.01em',
-                                transition: 'transform 0.16s ease, filter 0.16s ease, opacity 0.2s ease',
-                                '&:active': { transform: 'scale(0.94)' },
-                                '@media (hover: hover) and (pointer: fine)': {
-                                    '&:hover': { filter: 'brightness(1.08)' },
-                                },
-                            }}
                         >
                             Clear
-                        </Box>
+                        </PillButton>
                     ) : (
                         <Typography
                             sx={{
@@ -153,7 +133,6 @@ export default function ScratchpadWidget() {
                         </Typography>
                     )}
 
-                    {/* Upper-Right: Copy button (disabled with dark dimmed overlay when empty, enabled accent when typing) */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                         {saveState === 'saving' && (
                             <Box
@@ -167,40 +146,15 @@ export default function ScratchpadWidget() {
                                 }}
                             />
                         )}
-                        <Box
-                            component="button"
-                            type="button"
+                        <PillButton
+                            variant="tint"
+                            size="sm"
                             disabled={!hasContent}
                             onClick={handleCopy}
                             aria-label="Copy scratchpad"
-                            sx={{
-                                position: 'relative',
-                                overflow: 'hidden',
-                                border: 'none',
-                                outline: 'none',
-                                cursor: hasContent ? 'pointer' : 'default',
-                                px: 1.45,
-                                py: 0.5,
-                                borderRadius: '14px',
-                                background: 'var(--color-primary)',
-                                color: 'var(--color-bg)',
-                                fontFamily: 'inherit',
-                                fontSize: '0.75rem',
-                                fontWeight: 700,
-                                lineHeight: 1.2,
-                                letterSpacing: '0.01em',
-                                opacity: hasContent ? 1 : 0.42,
-                                filter: hasContent ? 'none' : 'brightness(0.55) saturate(0.65)',
-                                transition:
-                                    'transform 0.16s ease, filter 0.2s ease, opacity 0.2s ease',
-                                '&:active': hasContent ? { transform: 'scale(0.94)' } : {},
-                                '@media (hover: hover) and (pointer: fine)': {
-                                    '&:hover': hasContent ? { filter: 'brightness(1.08)' } : {},
-                                },
-                            }}
                         >
                             Copy
-                        </Box>
+                        </PillButton>
                     </Box>
                 </Box>
 

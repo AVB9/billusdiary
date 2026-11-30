@@ -1,110 +1,169 @@
 // src/components/ui/Button.jsx
+import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
-import MuiButton from '@mui/material/Button';
 
-// Base properties that all our custom buttons share
-const baseSx = {
-    borderRadius: 'var(--rad-sm, 10px)',
-    fontWeight: 800,
-    boxShadow: 'none',
-    textTransform: 'none',
-    letterSpacing: '0.2px',
-    whiteSpace: 'nowrap',
-    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-    '&:active': {
-        transform: 'scale(0.96)',
+const SIZE_STYLES = {
+    sm: {
+        height: '30px',
+        px: '13px',
+        borderRadius: 'var(--rad-control, 12px)',
+        fontSize: '0.76rem',
+    },
+    md: {
+        height: '36px',
+        px: '18px',
+        borderRadius: 'var(--rad-md, 14px)',
+        fontSize: '0.82rem',
     },
 };
 
-export const PrimaryButton = ({ children, sx, fullWidth, onClick, disabled, ...props }) => (
-    <MuiButton
-        variant="contained"
-        fullWidth={fullWidth}
-        onClick={onClick}
-        disabled={disabled}
-        {...props}
-        sx={{
-            ...baseSx,
-            color: 'var(--color-text)',
-            background: 'var(--color-primary)',
-
-            '@media (hover: hover) and (pointer: fine)': {
-                '&:hover': {
-                    background: 'color-mix(in srgb, var(--color-primary) 86%, var(--glass-ink))',
-                    boxShadow: 'none',
-                    transform: 'translateY(-1px)',
-                },
+const VARIANT_STYLES = {
+    // Signature Billu staple (Habits "+ Add" look): borderless tinted accent pill
+    tint: {
+        backgroundColor: 'color-mix(in srgb, var(--color-primary) 18%, transparent)',
+        color: 'var(--color-primary)',
+        '@media (hover: hover) and (pointer: fine)': {
+            '&:hover:not(:disabled)': {
+                backgroundColor: 'color-mix(in srgb, var(--color-primary) 26%, transparent)',
             },
-
-            '&.Mui-disabled': {
-                background: 'var(--color-glass-bg)',
-                color: 'var(--color-text-muted)',
-                opacity: 0.55,
+        },
+    },
+    // High-emphasis primary action
+    solid: {
+        backgroundColor: 'var(--color-primary)',
+        color: 'var(--color-bg)',
+        '@media (hover: hover) and (pointer: fine)': {
+            '&:hover:not(:disabled)': {
+                filter: 'brightness(1.08)',
             },
-            ...sx,
-        }}
-    >
-        {children}
-    </MuiButton>
-);
-
-// Soft tonal secondary button
-export const SecondaryButton = ({ children, sx, fullWidth, onClick, disabled, ...props }) => (
-    <MuiButton
-        variant="text"
-        fullWidth={fullWidth}
-        onClick={onClick}
-        disabled={disabled}
-        {...props}
-        sx={{
-            ...baseSx,
-            color: 'var(--color-text)',
-            backgroundColor: 'var(--color-glass-bg)',
-
-            '@media (hover: hover) and (pointer: fine)': {
-                '&:hover': {
-                    backgroundColor: 'var(--color-glass-white)',
-                    color: 'var(--color-text)',
-                    transform: 'translateY(-1px)',
-                },
+        },
+    },
+    // Subtle neutral tonal pill
+    neutral: {
+        backgroundColor: 'color-mix(in srgb, var(--glass-ink) 9%, transparent)',
+        color: 'var(--color-text-muted)',
+        '@media (hover: hover) and (pointer: fine)': {
+            '&:hover:not(:disabled)': {
+                backgroundColor: 'color-mix(in srgb, var(--glass-ink) 15%, transparent)',
+                color: 'var(--color-text)',
             },
-
-            '&.Mui-disabled': {
-                color: 'var(--color-text-muted)',
-                backgroundColor: 'var(--color-glass-bg)',
-                opacity: 0.45,
+        },
+    },
+    // Destructive tinted pill
+    danger: {
+        backgroundColor: 'var(--color-danger-bg)',
+        color: 'var(--color-danger)',
+        '@media (hover: hover) and (pointer: fine)': {
+            '&:hover:not(:disabled)': {
+                backgroundColor: 'color-mix(in srgb, var(--color-danger) 24%, transparent)',
             },
-            ...sx,
-        }}
-    >
-        {children}
-    </MuiButton>
-);
+        },
+    },
+};
 
-// The 30/70 Layout specifically for forms and dialogs
-export const ActionPair = ({ onCancel, onConfirm, cancelText = 'Cancel', confirmText = 'Done' }) => (
-    <Stack direction="row" spacing={1.5} sx={{ width: '100%', height: '100%', alignItems: 'center' }}>
-        <MuiButton
-            variant="text"
-            onClick={onCancel}
+/**
+ * Canonical Billu's Diary borderless pill button.
+ * Single source of truth for heights, radii, tints, disabled states, and spring press motion.
+ */
+export function PillButton({
+    children,
+    variant = 'tint',
+    size = 'sm',
+    fullWidth = false,
+    disabled = false,
+    onClick,
+    type = 'button',
+    sx = {},
+    ...props
+}) {
+    const sizeSx = SIZE_STYLES[size] || SIZE_STYLES.sm;
+    const variantSx = VARIANT_STYLES[variant] || VARIANT_STYLES.tint;
+
+    return (
+        <Box
+            component="button"
+            type={type}
+            disabled={disabled}
+            onClick={onClick}
+            {...props}
             sx={{
-                ...baseSx,
-                flex: 3,
-                color: 'var(--color-text-muted)',
-                backgroundColor: 'var(--color-glass-bg)',
-                '@media (hover: hover) and (pointer: fine)': {
-                    '&:hover': {
-                        backgroundColor: 'var(--color-glass-white)',
-                        color: 'var(--color-text)',
-                    },
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                width: fullWidth ? '100%' : 'auto',
+                flex: fullWidth ? '1 1 0%' : '0 0 auto',
+                minWidth: 0,
+                maxWidth: '100%',
+                boxSizing: 'border-box',
+                border: 'none',
+                outline: 'none',
+                boxShadow: 'none',
+                fontFamily: 'inherit',
+                fontWeight: 700,
+                lineHeight: 1,
+                letterSpacing: '0.01em',
+                whiteSpace: 'nowrap',
+                userSelect: 'none',
+                WebkitTapHighlightColor: 'transparent',
+                cursor: disabled ? 'default' : 'pointer',
+                transition:
+                    'transform 0.18s var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)), background-color 0.2s var(--ease-spring, ease), color 0.2s ease, opacity 0.2s ease, filter 0.2s ease',
+                ...sizeSx,
+                ...variantSx,
+                '&:active:not(:disabled)': {
+                    transform: 'scale(0.95)',
                 },
+                '&:disabled': {
+                    opacity: 0.38,
+                    filter: 'brightness(0.65) saturate(0.45)',
+                    pointerEvents: 'none',
+                },
+                ...sx,
             }}
         >
-            {cancelText}
-        </MuiButton>
+            {children}
+        </Box>
+    );
+}
 
-        <PrimaryButton onClick={onConfirm} sx={{ flex: 7 }}>
+export const PrimaryButton = ({ children, sx, fullWidth, onClick, disabled, size = 'md', ...props }) => (
+    <PillButton
+        variant="solid"
+        size={size === 'small' ? 'sm' : size}
+        fullWidth={fullWidth}
+        onClick={onClick}
+        disabled={disabled}
+        sx={sx}
+        {...props}
+    >
+        {children}
+    </PillButton>
+);
+
+export const SecondaryButton = ({ children, sx, fullWidth, onClick, disabled, size = 'md', ...props }) => (
+    <PillButton
+        variant="neutral"
+        size={size === 'small' ? 'sm' : size}
+        fullWidth={fullWidth}
+        onClick={onClick}
+        disabled={disabled}
+        sx={sx}
+        {...props}
+    >
+        {children}
+    </PillButton>
+);
+
+export const ActionPair = ({ onCancel, onConfirm, cancelText = 'Cancel', confirmText = 'Done' }) => (
+    <Stack direction="row" spacing={1.25} sx={{ width: '100%', alignItems: 'center' }}>
+        <PillButton variant="neutral" size="md" onClick={onCancel} sx={{ flex: 3 }}>
+            {cancelText}
+        </PillButton>
+        <PillButton variant="tint" size="md" onClick={onConfirm} sx={{ flex: 7 }}>
             {confirmText}
-        </PrimaryButton>
+        </PillButton>
     </Stack>
 );
+
+export default PillButton;

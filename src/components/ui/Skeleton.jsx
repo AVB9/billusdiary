@@ -181,25 +181,63 @@ export function WorkspaceGridSkeleton() {
 export function AppBootSkeleton() {
     return (
         <Box
-            aria-label="Loading app"
+            aria-label="Loading Billu's Diary"
             sx={{
-                minHeight: '100vh',
+                minHeight: '100dvh',
                 width: '100%',
-                maxWidth: '580px',
-                margin: '0 auto',
-                px: '20px',
-                pt: '40px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '20px',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '14px',
+                background: 'var(--color-bg)',
+                color: 'var(--color-text)',
+                '@keyframes billuBootPulse': {
+                    '0%, 100%': { transform: 'scale(1)', opacity: 0.85 },
+                    '50%': { transform: 'scale(1.06)', opacity: 1 },
+                },
             }}
         >
-            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', py: 2 }}>
-                <GlassSkeleton variant="circular" width={42} height={42} />
-                <GlassSkeleton width={170} height={22} />
-                <GlassSkeleton width={110} height={12} />
+            <Box
+                sx={{
+                    animation: 'billuBootPulse 1.8s ease-in-out infinite',
+                    lineHeight: 0,
+                }}
+            >
+                <svg width="54" height="54" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                    <path
+                        d="M16 26 L12 10 L26 18 Q32 16 38 18 L52 10 L48 26 Q54 34 52 44 Q48 54 32 54 Q16 54 12 44 Q10 34 16 26 Z"
+                        fill="color-mix(in srgb, var(--color-primary) 20%, transparent)"
+                        stroke="var(--color-primary)"
+                        strokeWidth="2.6"
+                        strokeLinejoin="round"
+                    />
+                    <path
+                        d="M22 36 Q25 39 28 36"
+                        stroke="var(--color-text)"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                    />
+                    <path
+                        d="M36 36 Q39 39 42 36"
+                        stroke="var(--color-text)"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                    />
+                    <circle cx="32" cy="42" r="2" fill="var(--color-primary)" />
+                </svg>
             </Box>
-            <WorkspaceGridSkeleton />
+            <Box
+                sx={{
+                    fontSize: '0.92rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    color: 'var(--color-text)',
+                    opacity: 0.82,
+                }}
+            >
+                Billu&apos;s Diary
+            </Box>
         </Box>
     );
 }
