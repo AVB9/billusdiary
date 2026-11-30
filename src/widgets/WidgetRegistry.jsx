@@ -9,14 +9,9 @@ const WordleWidget = lazy(() => import('@widgets/wordle/WordleWidget'));
 const HorizonWidget = lazy(() => import('@widgets/horizon/HorizonWidget'));
 const TodaysMastiWidget = lazy(() => import('@widgets/todays-masti/TodaysMastiWidget'));
 const ScratchpadWidget = lazy(() => import('@widgets/scratchpad/ScratchpadWidget'));
-
-// Remaining Phase 2 Batch 2 placeholders (to be replaced next)
-const FocusTestWidget = lazy(() =>
-    import('./TestWidgets').then((module) => ({ default: module.FocusTestWidget }))
-);
-const HabitsTestWidget = lazy(() =>
-    import('./TestWidgets').then((module) => ({ default: module.HabitsTestWidget }))
-);
+const HabitsWidget = lazy(() => import('@widgets/habits/HabitsWidget'));
+const FocusWidget = lazy(() => import('@widgets/focus/FocusWidget'));
+const BooknookWidget = lazy(() => import('@widgets/booknook/BooknookWidget'));
 
 // =============================================================================
 // TELEMETRY HOC
@@ -95,14 +90,14 @@ export const WIDGET_DICTIONARY = {
     'focus-clock': {
         name: 'Focus',
         category: 'Core',
-        component: withTelemetry(FocusTestWidget, 'focus-clock'),
+        component: withTelemetry(FocusWidget, 'focus-clock'),
         oDW: 4, oDH: 2, minDW: 3, minDH: 1,
-        oMW: 12, oMH: 2, minMW: 6, minMH: 1,
+        oMW: 12, oMH: 1, minMW: 6, minMH: 1,
     },
     'daily-habits': {
         name: 'Habits',
         category: 'Core',
-        component: withTelemetry(HabitsTestWidget, 'daily-habits'),
+        component: withTelemetry(HabitsWidget, 'daily-habits'),
         oDW: 6, oDH: 3, minDW: 4, minDH: 2,
         oMW: 12, oMH: 2, minMW: 6, minMH: 2,
         allowedMobileSizes: [
@@ -110,6 +105,13 @@ export const WIDGET_DICTIONARY = {
             [12, 2],
             [12, 3],
         ],
+    },
+    'booknook': {
+        name: 'Booknook',
+        category: 'Core',
+        component: withTelemetry(BooknookWidget, 'booknook'),
+        oDW: 4, oDH: 2, minDW: 4, minDH: 2,
+        oMW: 12, oMH: 2, minMW: 6, minMH: 2,
     },
     'wordle': {
         name: 'Wordle',
