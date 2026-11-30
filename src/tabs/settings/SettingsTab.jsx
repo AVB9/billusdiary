@@ -6,14 +6,14 @@ import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Slider from '@mui/material/Slider';
 import Stack from '@mui/material/Stack';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import GlassPanel from '@ui/GlassPanel';
 import GlassInput from '@ui/GlassInput';
 import Toggle from '@ui/Toggle';
 import { PillButton } from '@ui/Button';
+import BilluLogo from '@ui/BilluLogo';
+import ColorPickerSheet from '@ui/ColorPickerSheet';
 import { useToast } from '@ui/Toast';
 import SystemModal from '@modals/SystemModal';
 import { auth } from '@services/firebase';
@@ -190,6 +190,7 @@ export default function SettingsTab({ uid, isActive = true }) {
     const [themeNameDraft, setThemeNameDraft] = useState('');
     const [editingThemeId, setEditingThemeId] = useState(null);
     const [editingThemeName, setEditingThemeName] = useState('');
+    const [colorPickerTarget, setColorPickerTarget] = useState(null);
 
     const displayNameValue = nameDraft !== null ? nameDraft : savedDisplayName;
     const cleanedDraft = sanitizeName(displayNameValue);
@@ -204,7 +205,8 @@ export default function SettingsTab({ uid, isActive = true }) {
         (t) =>
             t.primary?.toLowerCase() === theme.primary?.toLowerCase() &&
             t.bg?.toLowerCase() === theme.bg?.toLowerCase() &&
-            t.text?.toLowerCase() === theme.text?.toLowerCase()
+            t.text?.toLowerCase() === theme.text?.toLowerCase() &&
+            (t.bgFrost ?? DEFAULT_THEME.bgFrost) === frostValue
     );
 
     const handleSaveDisplayName = async () => {
@@ -225,6 +227,10 @@ export default function SettingsTab({ uid, isActive = true }) {
 
     const handleConfirmSaveThemeSheet = async () => {
         const cleanedName = themeNameDraft.trim();
+        if (cleanedName && matchingSavedTheme) {
+            showToast(`Already saved as "${matchingSavedTheme.name}"`, 'info');
+            return;
+        }
         const result = cleanedName ? await saveNamedTheme(cleanedName) : await saveTheme();
         if (!result.ok) {
             showToast(result.error, 'error');
@@ -339,16 +345,19 @@ export default function SettingsTab({ uid, isActive = true }) {
                               pointerEvents: 'auto',
                           }}
                       >
-                          <Typography
-                              variant="h4"
-                              sx={{
-                                  fontWeight: 800,
-                                  letterSpacing: '-0.6px',
-                                  color: 'var(--color-text)',
-                              }}
-                          >
-                              Settings
-                          </Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <Typography
+                                  variant="h4"
+                                  sx={{
+                                      fontWeight: 800,
+                                      letterSpacing: '-0.6px',
+                                      color: 'var(--color-text)',
+                                  }}
+                              >
+                                  Settings
+                              </Typography>
+                              <BilluLogo size={26} style={{ opacity: 0.9 }} />
+                          </Box>
                       </Box>
                   </Box>,
                   document.body
@@ -629,74 +638,105 @@ export default function SettingsTab({ uid, isActive = true }) {
                     <Box>
                         <Typography sx={styles.sectionCaption}>Appearance</Typography>
                         <GlassPanel sx={styles.groupPanel}>
-                            <Box sx={{ px: '16px', py: '12px' }}>
-                                <ToggleButtonGroup
-                                    exclusive
-                                    value={activePreset}
-                                    onChange={(_, value) => {
-                                        if (value) applyPreset(value);
-                                    }}
-                                    aria-label="Theme preset"
-                                    sx={styles.segmentedGroup}
+                            {/* HORIZONTALLY SCROLLABLE PRESETS STRIP (Dark · Billu · Auto · Saved Themes) */}
+                            <Box
+                                className="billu-scroll-x"
+                                sx={{
+                                    px: '14px',
+                                    py: '12px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                }}
+                            >
+                                <PillButton
+                                    variant={activePreset === 'dark' && !matchingSavedTheme ? 'tint' : 'neutral'}
+                                    size="sm"
+                                    onClick={() => applyPreset('dark')}
                                 >
-                                    <ToggleButton value="dark">Dark</ToggleButton>
-                                    <ToggleButton value="billu">Billu</ToggleButton>
-                                    <ToggleButton value="auto" disabled={!bgImage}>
-                                        Auto
-                                    </ToggleButton>
-                                </ToggleButtonGroup>
+                                    Dark
+                                </PillButton>
+                                <PillButton
+                                    variant={activePreset === 'billu' && !matchingSavedTheme ? 'tint' : 'neutral'}
+                                    size="sm"
+                                    onClick={() => applyPreset('billu')}
+                                >
+                                    Billu
+                                </PillButton>
+                                <PillButton
+                                    variant={activePreset === 'auto' && !matchingSavedTheme ? 'tint' : 'neutral'}
+                                    size="sm"
+                                    disabled={!bgImage}
+                                    onClick={() => applyPreset('auto')}
+                                >
+                                    Auto
+                                </PillButton>
+
+                                {savedThemes.map((item) => {
+                                    const isCurrent = matchingSavedTheme?.id === item.id;
+                                    return (
+                                        <PillButton
+                                            key={item.id}
+                                            variant={isCurrent ? 'tint' : 'neutral'}
+                                            size="sm"
+                                            onClick={() => applySavedTheme(item)}
+                                        >
+                                            <Box
+                                                sx={{
+                                                    width: 8,
+                                                    height: 8,
+                                                    borderRadius: '50%',
+                                                    backgroundColor: item.primary,
+                                                    flexShrink: 0,
+                                                }}
+                                            />
+                                            {item.name}
+                                        </PillButton>
+                                    );
+                                })}
                             </Box>
 
                             <Divider sx={styles.rowDivider} />
 
-                            <Box sx={styles.row}>
+                            <Box
+                                sx={{ ...styles.row, cursor: 'pointer' }}
+                                onClick={() =>
+                                    setColorPickerTarget({ key: 'primary', label: 'Accent Color' })
+                                }
+                            >
                                 <Typography sx={styles.rowLabel}>Accent Color</Typography>
                                 <Box
                                     sx={{
                                         ...styles.colorSwatchWrap,
                                         backgroundColor: theme.primary,
                                     }}
-                                >
-                                    <input
-                                        type="color"
-                                        aria-label="Accent color"
-                                        value={theme.primary}
-                                        onChange={(e) => previewColor('primary', e.target.value)}
-                                        style={styles.hiddenColorInput}
-                                    />
-                                </Box>
+                                />
                             </Box>
 
                             <Divider sx={styles.rowDivider} />
 
-                            <Box sx={styles.row}>
+                            <Box
+                                sx={{ ...styles.row, cursor: 'pointer' }}
+                                onClick={() =>
+                                    setColorPickerTarget({ key: 'bg', label: 'Background Color' })
+                                }
+                            >
                                 <Typography sx={styles.rowLabel}>Background</Typography>
-                                <Box sx={{ ...styles.colorSwatchWrap, backgroundColor: theme.bg }}>
-                                    <input
-                                        type="color"
-                                        aria-label="Background color"
-                                        value={theme.bg}
-                                        onChange={(e) => previewColor('bg', e.target.value)}
-                                        style={styles.hiddenColorInput}
-                                    />
-                                </Box>
+                                <Box sx={{ ...styles.colorSwatchWrap, backgroundColor: theme.bg }} />
                             </Box>
 
                             <Divider sx={styles.rowDivider} />
 
-                            <Box sx={styles.row}>
+                            <Box
+                                sx={{ ...styles.row, cursor: 'pointer' }}
+                                onClick={() =>
+                                    setColorPickerTarget({ key: 'text', label: 'Text Color' })
+                                }
+                            >
                                 <Typography sx={styles.rowLabel}>Text Color</Typography>
                                 <Box
                                     sx={{ ...styles.colorSwatchWrap, backgroundColor: theme.text }}
-                                >
-                                    <input
-                                        type="color"
-                                        aria-label="Text color"
-                                        value={theme.text}
-                                        onChange={(e) => previewColor('text', e.target.value)}
-                                        style={styles.hiddenColorInput}
-                                    />
-                                </Box>
+                                />
                             </Box>
 
                             <Divider sx={styles.rowDivider} />
@@ -928,18 +968,41 @@ export default function SettingsTab({ uid, isActive = true }) {
                             </Box>
                         </Box>
 
-                        <GlassInput
-                            name="billu-theme-name"
-                            maxLength={28}
-                            placeholder="Name current theme to save as preset..."
-                            value={themeNameDraft}
-                            onChange={(e) => setThemeNameDraft(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' && themeNameDraft.trim()) {
-                                    handleConfirmSaveThemeSheet();
-                                }
-                            }}
-                        />
+                        {matchingSavedTheme ? (
+                            <Box
+                                sx={{
+                                    px: 1.5,
+                                    py: 1,
+                                    borderRadius: 'var(--rad-inner, 14px)',
+                                    background:
+                                        'color-mix(in srgb, var(--color-primary) 14%, transparent)',
+                                    textAlign: 'center',
+                                }}
+                            >
+                                <Typography
+                                    sx={{
+                                        fontSize: '0.8rem',
+                                        fontWeight: 700,
+                                        color: 'var(--color-primary)',
+                                    }}
+                                >
+                                    Already saved as &ldquo;{matchingSavedTheme.name}&rdquo;
+                                </Typography>
+                            </Box>
+                        ) : (
+                            <GlassInput
+                                name="billu-theme-label"
+                                maxLength={28}
+                                placeholder="Name current theme to save as preset..."
+                                value={themeNameDraft}
+                                onChange={(e) => setThemeNameDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && themeNameDraft.trim()) {
+                                        handleConfirmSaveThemeSheet();
+                                    }
+                                }}
+                            />
+                        )}
                     </Stack>
 
                     {/* Saved presets list with Edit & Delete */}
@@ -1128,6 +1191,17 @@ export default function SettingsTab({ uid, isActive = true }) {
                     )}
                 </Stack>
             </SystemModal>
+
+            {/* CUSTOM OPEN-SOURCE COLOR PICKER SHEET (react-colorful) */}
+            <ColorPickerSheet
+                isOpen={Boolean(colorPickerTarget)}
+                onClose={() => setColorPickerTarget(null)}
+                title={colorPickerTarget?.label || 'Pick Color'}
+                value={colorPickerTarget ? theme[colorPickerTarget.key] : theme.primary}
+                onChange={(hex) => {
+                    if (colorPickerTarget) previewColor(colorPickerTarget.key, hex);
+                }}
+            />
         </Box>
     );
 }
