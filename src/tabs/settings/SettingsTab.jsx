@@ -12,7 +12,7 @@ import GlassPanel from '@ui/GlassPanel';
 import GlassInput from '@ui/GlassInput';
 import Toggle from '@ui/Toggle';
 import { PillButton } from '@ui/Button';
-import BilluLogo from '@ui/BilluLogo';
+import BilluFooter from '@ui/BilluFooter';
 import ColorPickerSheet from '@ui/ColorPickerSheet';
 import { useToast } from '@ui/Toast';
 import SystemModal from '@modals/SystemModal';
@@ -345,19 +345,16 @@ export default function SettingsTab({ uid, isActive = true }) {
                               pointerEvents: 'auto',
                           }}
                       >
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <Typography
-                                  variant="h4"
-                                  sx={{
-                                      fontWeight: 800,
-                                      letterSpacing: '-0.6px',
-                                      color: 'var(--color-text)',
-                                  }}
-                              >
-                                  Settings
-                              </Typography>
-                              <BilluLogo size={26} style={{ opacity: 0.9 }} />
-                          </Box>
+                          <Typography
+                              variant="h4"
+                              sx={{
+                                  fontWeight: 800,
+                                  letterSpacing: '-0.6px',
+                                  color: 'var(--color-text)',
+                              }}
+                          >
+                              Settings
+                          </Typography>
                       </Box>
                   </Box>,
                   document.body
@@ -866,6 +863,8 @@ export default function SettingsTab({ uid, isActive = true }) {
                     </Box>
                 </Box>
             </Box>
+
+            <BilluFooter sx={{ pt: 1, pb: 2 }} />
 
             {/* ACCOUNT & DATA CONTROL SHEET */}
             <AccountControlSheet

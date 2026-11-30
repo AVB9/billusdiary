@@ -6,7 +6,6 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import SystemModal from '@modals/SystemModal';
 import { PillButton } from '@ui/Button';
-import BilluLogo from '@ui/BilluLogo';
 import { useToast } from '@ui/Toast';
 import { auth } from '@services/firebase';
 import { subscribeToWidgetDoc } from '@services/widgetdb';
@@ -311,23 +310,6 @@ export default function AccountControlSheet({
                         {confirmWipe ? 'Tap Again to Permanently Wipe Data' : 'Delete All Data'}
                     </PillButton>
                 </Stack>
-
-                {/* Subtle Billu Cat + Paw Brand Sign-off */}
-                <Box
-                    sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 1,
-                        pt: 0.5,
-                        opacity: 0.65,
-                    }}
-                >
-                    <BilluLogo size={24} />
-                    <Typography sx={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>
-                        Billu&apos;s Diary · Private by design
-                    </Typography>
-                </Box>
             </Stack>
         </SystemModal>
     );

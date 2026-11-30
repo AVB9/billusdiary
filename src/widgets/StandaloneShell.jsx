@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
+import BilluFooter from '@ui/BilluFooter';
 import { loginWithGoogle } from '@services/auth';
 
 /**
@@ -251,20 +252,7 @@ export default function StandaloneShell({
                 )}
             </Box>
 
-            {/* SUBTLE FOOTER */}
-            <Box
-                component="footer"
-                sx={{
-                    textAlign: 'center',
-                    py: 2,
-                    px: 2,
-                    fontSize: '0.78rem',
-                    color: 'var(--color-text-muted)',
-                    borderTop: '1px solid var(--color-glass-border)',
-                }}
-            >
-                Billu&apos;s Diary
-            </Box>
+            <BilluFooter bordered />
         </Box>
     );
 }
