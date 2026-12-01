@@ -24,25 +24,6 @@ const MOBILE_MIN_H = 1;
 const MOBILE_MAX_W = 12;
 const MOBILE_MAX_H = 3;
 
-// Human-friendly size labels for end users (raw W × H remains in DevPanel)
-function formatWidgetSizeLabel(w, h, isMobile) {
-    const cols = Number(w) || (isMobile ? 6 : 3);
-    const rows = Number(h) || 2;
-    if (isMobile) {
-        if (rows === 1 && cols <= 6) return 'Mini';
-        if (rows === 1) return 'Strip';
-        if (cols <= 6 && rows === 2) return 'Bar';
-        if (cols <= 6) return 'Tall';
-        if (rows === 2) return 'Wide';
-        return 'Board';
-    }
-    if (rows === 1 && cols <= 4) return 'Mini';
-    if (rows === 1) return 'Strip';
-    if (cols <= 4 && rows === 2) return 'Bar';
-    if (cols <= 4) return 'Tall';
-    if (cols <= 8 && rows <= 2) return 'Wide';
-    return 'Board';
-}
 
 // =============================================================================
 // DISCRETE ALLOWED-SIZES CONSTRAINT (Native RGL v2 LayoutConstraint)
@@ -194,7 +175,6 @@ export default function Grid({
     const guardIdRef = useRef(null);
     const handleTapRef = useRef({ x: 0, y: 0, id: null, lastTapAt: 0, lastTapId: null });
     const longPressRef = useRef({ timer: null, pressVisualTimer: null, x: 0, y: 0, id: null });
-    const veilSizeRefs = useRef({});
     const lastResizeDimsRef = useRef({ w: null, h: null });
 
     const cancelLongPress = useCallback(() => {
@@ -622,17 +602,6 @@ export default function Grid({
         [isEditMode, cancelLongPress, handleResetSingleWidgetSize]
     );
 
-    // Zero-rerender live semantic size readout inside the resize veil via direct DOM ref
-    const updateVeilSizeBadge = useCallback(
-        (item) => {
-            if (!item?.i) return;
-            const badgeEl = veilSizeRefs.current[String(item.i)];
-            if (badgeEl) {
-                badgeEl.textContent = formatWidgetSizeLabel(item.w, item.h, isMobileViewport);
-            }
-        },
-        [isMobileViewport]
-    );
 
     const layoutClasses = [
         'layout',
@@ -726,10 +695,8 @@ export default function Grid({
                             cancelLongPress();
                             setIsResizingGlobal(true);
                             lastResizeDimsRef.current = { w: newItem?.w ?? null, h: newItem?.h ?? null };
-                            updateVeilSizeBadge(newItem);
                         }}
                         onResize={(_layout, _oldItem, newItem) => {
-                            updateVeilSizeBadge(newItem);
                             if (
                                 newItem &&
                                 (lastResizeDimsRef.current.w !== newItem.w ||
@@ -789,19 +756,6 @@ export default function Grid({
                                             </WidgetErrorBoundary>
                                         </div>
 
-                                        {/* PURE-CSS RESIZE VEIL + ZERO-RERENDER LIVE SIZE PILL */}
-                                        <div className="widget-resize-veil" aria-hidden="true">
-                                            <span className="widget-resize-veil-title">{cfg.name}</span>
-                                            <span
-                                                className="widget-resize-veil-size"
-                                                ref={(el) => {
-                                                    if (el) veilSizeRefs.current[idStr] = el;
-                                                    else delete veilSizeRefs.current[idStr];
-                                                }}
-                                            >
-                                                {formatWidgetSizeLabel(item.w, item.h, isMobileViewport)}
-                                            </span>
-                                        </div>
 
                                         {/* QUICK-REMOVE CORNER BADGE ON SELECTED WIDGET */}
                                         {isSelected && (

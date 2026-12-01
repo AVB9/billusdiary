@@ -152,66 +152,6 @@
 }
 
 /* =================================================================
-   ZERO-LAG RESIZE VEIL (Driven purely by RGL v2's .resizing class)
-   ================================================================= */
-.widget-live-content {
-    transition: opacity 0.14s ease, filter 0.14s ease;
-}
-
-.react-grid-item.resizing .widget-live-content,
-.react-grid-item.react-resizable-resizing .widget-live-content {
-    opacity: 0.14;
-    filter: blur(8px);
-}
-
-.widget-resize-veil {
-    position: absolute;
-    inset: 0;
-    z-index: 15;
-    border-radius: var(--rad-lg);
-    background: color-mix(in srgb, var(--color-bg) 78%, var(--color-primary) 10%);
-    border: 1.5px solid color-mix(in srgb, var(--color-primary) 65%, transparent);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.15s ease;
-    overflow: hidden;
-}
-
-.react-grid-item.resizing .widget-resize-veil,
-.react-grid-item.react-resizable-resizing .widget-resize-veil {
-    opacity: 1;
-}
-
-.widget-resize-veil-title {
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: 1.6px;
-    text-transform: uppercase;
-    color: var(--color-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-}
-
-.widget-resize-veil-size {
-    margin-top: 6px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-primary) 38%, transparent);
-    padding: 2px 10px;
-    border-radius: var(--rad-pill);
-    letter-spacing: 0.6px;
-}
-
-/* =================================================================
    APPLE iOS 18 MINUS REMOVE BADGE — TOP-LEFT CORNER (OPPOSITE RESIZER)
    ================================================================= */
 .widget-quick-remove {
@@ -334,10 +274,10 @@
     border-color: transparent !important;
 }
 
-/* Neutralize scale while resizing so edges snap 1:1 to grid lines */
+/* Neutralize scale while resizing so edges snap 1:1 to grid lines while content warps live */
 .react-grid-item.resizing .widget-glass-wrapper {
     transform: scale(1) !important;
-    box-shadow: none !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 80%, transparent) !important;
 }
 
 /* Tactile compression while long-pressing */

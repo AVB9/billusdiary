@@ -12,7 +12,6 @@ import SleepingCatCanvas from '@layout/SleepingCat';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 import { getTodayKey } from '@/utils/dates';
-import { NO_AUTOFILL_NUMERIC_PROPS } from '@/utils/inputProps';
 
 const WIDGET_KEY = 'focus';
 const DEFAULT_DATA = { totalSeconds: 0, todayKey: '', todaySeconds: 0 };
@@ -57,6 +56,433 @@ function formatFocusedDuration(totalSeconds) {
     return '0m';
 }
 
+function formatMinutesCompact(totalMins) {
+    const clamped = Math.max(1, Math.min(180, Math.round(totalMins)));
+    const h = Math.floor(clamped / 60);
+    const m = clamped % 60;
+    if (h > 0 && m > 0) return `${h}h ${m}m`;
+    if (h > 0) return `${h}h`;
+    return `${m}m`;
+}
+
+// Tactile, rotation-aware, zero-keyboard drum wheel column (works in portrait & 90deg landscape)
+function DurationWheelColumn({
+    label,
+    value,
+    min,
+    max,
+    padTwo = false,
+    isRotated = false,
+    onChange,
+}) {
+    const dragRef = useRef({ active: false, startCoord: 0, startVal: value, lastStep: value });
+    const count = max - min + 1;
+
+    const wrapValue = useCallback(
+        (v) => {
+            const offset = ((v - min) % count + count) % count;
+            return min + offset;
+        },
+        [min, count]
+    );
+
+    const stepBy = useCallback(
+        (delta) => {
+            const next = wrapValue(value + delta);
+            if (next !== value) {
+                onChange(next);
+                if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                    navigator.vibrate(6);
+                }
+            }
+        },
+        [value, wrapValue, onChange]
+    );
+
+    const handlePointerDown = (e) => {
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        const coord = isRotated ? -e.clientX : e.clientY;
+        dragRef.current = { active: true, startCoord: coord, startVal: value, lastStep: value };
+    };
+
+    const handlePointerMove = (e) => {
+        if (!dragRef.current.active) return;
+        e.stopPropagation();
+        const coord = isRotated ? -e.clientX : e.clientY;
+        const deltaPx = dragRef.current.startCoord - coord;
+        const steps = Math.round(deltaPx / 26);
+        const next = wrapValue(dragRef.current.startVal + steps);
+        if (next !== dragRef.current.lastStep) {
+            dragRef.current.lastStep = next;
+            onChange(next);
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                navigator.vibrate(5);
+            }
+        }
+    };
+
+    const handlePointerUp = (e) => {
+        if (!dragRef.current.active) return;
+        e.stopPropagation();
+        dragRef.current.active = false;
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+    };
+
+    const handleWheel = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        stepBy(e.deltaY > 0 ? 1 : -1);
+    };
+
+    const formatNum = (n) => (padTwo ? String(n).padStart(2, '0') : String(n));
+    const prevVal = wrapValue(value - 1);
+    const nextVal = wrapValue(value + 1);
+
+    return (
+        <Box
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onWheel={handleWheel}
+            sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                width: '86px',
+                touchAction: 'none',
+                cursor: 'ns-resize',
+                userSelect: 'none',
+            }}
+        >
+            <Typography
+                sx={{
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.1em',
+                    textTransform: 'uppercase',
+                    color: 'var(--color-text-muted)',
+                    mb: 0.65,
+                    opacity: 0.72,
+                }}
+            >
+                {label}
+            </Typography>
+
+            <Box
+                sx={{
+                    position: 'relative',
+                    width: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 0.25,
+                }}
+            >
+                {/* Previous value (tap to decrement) */}
+                <Box
+                    component="button"
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => stepBy(-1)}
+                    aria-label={`Decrease ${label}`}
+                    sx={{
+                        border: 'none',
+                        outline: 'none',
+                        background: 'transparent',
+                        width: '100%',
+                        height: '28px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                        fontSize: '1.05rem',
+                        fontWeight: 700,
+                        color: 'var(--color-text-muted)',
+                        opacity: 0.34,
+                        fontVariantNumeric: 'tabular-nums',
+                        transition: 'opacity 0.15s ease',
+                        '&:hover': { opacity: 0.72 },
+                    }}
+                >
+                    {formatNum(prevVal)}
+                </Box>
+
+                {/* Active centered drum band */}
+                <Box
+                    sx={{
+                        width: '100%',
+                        height: '44px',
+                        borderRadius: '14px',
+                        background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--color-primary) 34%, transparent)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}
+                >
+                    <Typography
+                        sx={{
+                            fontSize: '1.85rem',
+                            fontWeight: 800,
+                            lineHeight: 1,
+                            letterSpacing: '-0.03em',
+                            color: 'var(--color-text)',
+                            fontVariantNumeric: 'tabular-nums',
+                        }}
+                    >
+                        {formatNum(value)}
+                    </Typography>
+                </Box>
+
+                {/* Next value (tap to increment) */}
+                <Box
+                    component="button"
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => stepBy(1)}
+                    aria-label={`Increase ${label}`}
+                    sx={{
+                        border: 'none',
+                        outline: 'none',
+                        background: 'transparent',
+                        width: '100%',
+                        height: '28px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                        fontSize: '1.05rem',
+                        fontWeight: 700,
+                        color: 'var(--color-text-muted)',
+                        opacity: 0.34,
+                        fontVariantNumeric: 'tabular-nums',
+                        transition: 'opacity 0.15s ease',
+                        '&:hover': { opacity: 0.72 },
+                    }}
+                >
+                    {formatNum(nextVal)}
+                </Box>
+            </Box>
+        </Box>
+    );
+}
+
+// Bespoke Zero-Keyboard Custom Duration Picker (never triggers OS keyboard or exits fullscreen)
+function ZenDurationPicker({ initialMinutes, isRotated, onCancel, onConfirm }) {
+    const safeInit = Math.max(1, Math.min(180, Math.round(initialMinutes || 15)));
+    const [hours, setHours] = useState(() => Math.floor(safeInit / 60));
+    const [mins, setMins] = useState(() => safeInit % 60);
+
+    const handleHoursChange = (nextH) => {
+        setHours(nextH);
+        if (nextH === 3) {
+            setMins(0);
+        } else if (nextH === 0 && mins === 0) {
+            setMins(1);
+        }
+    };
+
+    const handleMinsChange = (nextM) => {
+        if (hours === 3 && nextM > 0) {
+            setHours(2);
+            setMins(nextM);
+            return;
+        }
+        if (hours === 0 && nextM === 0) {
+            setMins(1);
+            return;
+        }
+        setMins(nextM);
+    };
+
+    const applyPreset = (total) => {
+        const clamped = Math.max(1, Math.min(180, total));
+        setHours(Math.floor(clamped / 60));
+        setMins(clamped % 60);
+    };
+
+    const totalMinutes = Math.max(1, Math.min(180, hours * 60 + mins));
+    const quickChips = [10, 15, 30, 45, 90];
+
+    return (
+        <Box
+            onClick={onCancel}
+            sx={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 20,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'color-mix(in srgb, var(--color-bg) 56%, rgba(0, 0, 0, 0.38))',
+                backdropFilter: 'blur(10px)',
+                WebkitBackdropFilter: 'blur(10px)',
+                p: 2,
+            }}
+        >
+            <Box
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-label="Custom focus duration"
+                sx={{
+                    width: '286px',
+                    maxWidth: '100%',
+                    borderRadius: '24px',
+                    background:
+                        'linear-gradient(155deg, color-mix(in srgb, var(--color-bg) 88%, var(--color-primary) 12%), color-mix(in srgb, var(--color-bg) 95%, #000 5%))',
+                    border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
+                    boxShadow: '0 24px 60px rgba(0, 0, 0, 0.48)',
+                    px: 2.25,
+                    py: isRotated ? 1.75 : 2.1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: isRotated ? 1.25 : 1.5,
+                }}
+            >
+                <Typography
+                    sx={{
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.1em',
+                        textTransform: 'uppercase',
+                        color: 'var(--color-primary)',
+                    }}
+                >
+                    Custom Focus
+                </Typography>
+
+                {/* Two-column tactile wheel */}
+                <Box
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 1.5,
+                    }}
+                >
+                    <DurationWheelColumn
+                        label="Hours"
+                        value={hours}
+                        min={0}
+                        max={3}
+                        isRotated={isRotated}
+                        onChange={handleHoursChange}
+                    />
+                    <Typography
+                        sx={{
+                            fontSize: '1.6rem',
+                            fontWeight: 800,
+                            color: 'var(--color-text-muted)',
+                            opacity: 0.48,
+                            mt: 2.2,
+                        }}
+                    >
+                        :
+                    </Typography>
+                    <DurationWheelColumn
+                        label="Minutes"
+                        value={mins}
+                        min={0}
+                        max={59}
+                        padTwo
+                        isRotated={isRotated}
+                        onChange={handleMinsChange}
+                    />
+                </Box>
+
+                {/* One-tap quick jumps */}
+                <Box
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 0.55,
+                        flexWrap: 'wrap',
+                    }}
+                >
+                    {quickChips.map((q) => {
+                        const selected = totalMinutes === q;
+                        return (
+                            <Box
+                                key={q}
+                                component="button"
+                                type="button"
+                                onClick={() => applyPreset(q)}
+                                sx={{
+                                    border: 'none',
+                                    outline: 'none',
+                                    cursor: 'pointer',
+                                    height: '24px',
+                                    px: 1.05,
+                                    borderRadius: 'var(--rad-pill)',
+                                    fontFamily: 'inherit',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    background: selected
+                                        ? 'color-mix(in srgb, var(--color-primary) 22%, transparent)'
+                                        : 'color-mix(in srgb, var(--glass-ink) 7%, transparent)',
+                                    color: selected
+                                        ? 'var(--color-primary)'
+                                        : 'var(--color-text-muted)',
+                                }}
+                            >
+                                {formatMinutesCompact(q)}
+                            </Box>
+                        );
+                    })}
+                </Box>
+
+                {/* Footer actions */}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', mt: 0.25 }}>
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={onCancel}
+                        sx={{
+                            flex: 1,
+                            height: '36px',
+                            borderRadius: 'var(--rad-pill)',
+                            border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
+                            background: 'transparent',
+                            color: 'var(--color-text-muted)',
+                            fontFamily: 'inherit',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                        }}
+                    >
+                        Cancel
+                    </Box>
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={() => onConfirm(totalMinutes)}
+                        sx={{
+                            flex: 1.45,
+                            height: '36px',
+                            borderRadius: 'var(--rad-pill)',
+                            border: 'none',
+                            background: 'var(--color-primary)',
+                            color: 'var(--color-bg)',
+                            fontFamily: 'inherit',
+                            fontSize: '0.78rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                        }}
+                    >
+                        Start {formatMinutesCompact(totalMinutes)}
+                    </Box>
+                </Box>
+            </Box>
+        </Box>
+    );
+}
+
 function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
     const isMobile = useMediaQuery('(max-width: 767px)');
     const [backdropVisible, setBackdropVisible] = useState(false);
@@ -69,8 +495,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
     // Minimal Clock + Pomodoro + Custom Timer state
     const [mode, setMode] = useState(initialMode); // 'clock' | '25' | '50' | 'custom'
     const [customMinutes, setCustomMinutes] = useState(15);
-    const [isEditingCustom, setIsEditingCustom] = useState(false);
-    const [customDraft, setCustomDraft] = useState('15');
+    const [isPickerOpen, setIsPickerOpen] = useState(false);
     const [totalDuration, setTotalDuration] = useState(
         initialMode === '50' ? 50 * 60 : 25 * 60
     );
@@ -208,7 +633,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         };
         const onKeyDown = (e) => {
             if (e.key === 'Escape') {
-                if (isEditingCustom) setIsEditingCustom(false);
+                if (isPickerOpen) setIsPickerOpen(false);
                 else handleSmoothExit();
             }
         };
@@ -234,7 +659,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                 document.exitFullscreen().catch(() => {});
             }
         };
-    }, [handleSmoothExit, flushSession, isEditingCustom]);
+    }, [handleSmoothExit, flushSession, isPickerOpen]);
 
     const applyTimerMinutes = (mins, autoStart = false) => {
         const clamped = Math.max(1, Math.min(180, Math.round(mins)));
@@ -246,13 +671,11 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
 
     const handleSelectMode = (nextMode) => {
         if (nextMode === 'custom') {
-            setMode('custom');
-            setCustomDraft(String(customMinutes));
-            setIsEditingCustom(true);
             setIsRunning(false);
+            setIsPickerOpen(true);
             return;
         }
-        setIsEditingCustom(false);
+        setIsPickerOpen(false);
         setMode(nextMode);
         if (nextMode === 'clock') {
             setIsRunning(false);
@@ -263,13 +686,9 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         }
     };
 
-    const handleCommitCustom = (e) => {
-        e?.preventDefault?.();
-        const parsed = parseInt(customDraft, 10);
-        const mins = Number.isFinite(parsed) && parsed > 0 ? Math.min(180, parsed) : customMinutes;
+    const handleConfirmCustomMinutes = (mins) => {
         setCustomMinutes(mins);
-        setCustomDraft(String(mins));
-        setIsEditingCustom(false);
+        setIsPickerOpen(false);
         setMode('custom');
         applyTimerMinutes(mins, true);
     };
@@ -314,6 +733,25 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         cursor: 'pointer',
         p: 0,
         transition: 'color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease',
+    };
+
+    const modeSwitchPillSx = {
+        border: '1px solid color-mix(in srgb, var(--glass-ink) 13%, transparent)',
+        outline: 'none',
+        cursor: 'pointer',
+        px: 1.4,
+        height: '26px',
+        borderRadius: 'var(--rad-pill)',
+        background: 'color-mix(in srgb, var(--glass-ink) 7%, transparent)',
+        color: 'var(--color-text-muted)',
+        fontFamily: 'inherit',
+        fontSize: '0.73rem',
+        fontWeight: 700,
+        transition: 'color 0.18s ease, border-color 0.18s ease, background 0.18s ease',
+        '&:hover': {
+            color: 'var(--color-text)',
+            borderColor: 'color-mix(in srgb, var(--color-primary) 40%, transparent)',
+        },
     };
 
     return createPortal(
@@ -376,7 +814,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                     <BotanicalCanopy isDesktop={horizontalLayout} containerWidth />
                 </Box>
 
-                {/* Dimmed, minimal bottom dock: Rotate · Clock/Pomodoro · Exit Focus · Fullscreen */}
+                {/* Dimmed, minimal bottom dock: Rotate · Exit Focus · Fullscreen */}
                 <Box
                     sx={{
                         position: 'absolute',
@@ -418,34 +856,6 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                         >
                             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
                             <polyline points="21 3 21 9 15 9" />
-                        </svg>
-                    </Box>
-
-                    <Box
-                        component="button"
-                        type="button"
-                        aria-label={isTimerMode ? 'Switch to clock' : 'Open Pomodoro timer'}
-                        title={isTimerMode ? 'Clock' : 'Pomodoro timer'}
-                        onClick={() => handleSelectMode(isTimerMode ? 'clock' : '25')}
-                        sx={{
-                            ...dockIconBtnSx,
-                            color: isTimerMode ? 'var(--color-primary)' : 'var(--color-text-muted)',
-                        }}
-                    >
-                        <svg
-                            width="15"
-                            height="15"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.1"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                        >
-                            <circle cx="12" cy="13" r="8" />
-                            <path d="M12 9v4l2.5 1.5" />
-                            <path d="M9 2h6" />
                         </svg>
                     </Box>
 
@@ -580,8 +990,8 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                     {/* Fixed-geometry Zen Clock & Pomodoro Display (ZERO layout shift on any state change) */}
                     <Box
                         sx={{
-                            width: horizontalLayout ? (isRotated ? '265px' : '340px') : '280px',
-                            height: isRotated ? '146px' : horizontalLayout ? '186px' : '152px',
+                            width: horizontalLayout ? (isRotated ? '275px' : '350px') : '290px',
+                            height: isRotated ? '150px' : horizontalLayout ? '190px' : '156px',
                             display: 'flex',
                             flexDirection: 'column',
                             justifyContent: 'center',
@@ -590,7 +1000,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                             flexShrink: 0,
                         }}
                     >
-                        {/* Fixed-height eyebrow slot */}
+                        {/* Fixed-height eyebrow slot (always shows live time in Pomodoro mode) */}
                         <Typography
                             noWrap
                             sx={{
@@ -603,15 +1013,16 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                                 color: 'var(--color-primary)',
                                 mb: 0.4,
                                 opacity: 0.9,
+                                fontVariantNumeric: 'tabular-nums',
                             }}
                         >
                             {!isTimerMode
                                 ? clock.dayStr
                                 : isRunning
-                                  ? 'Focusing · Tap time to pause'
+                                  ? `${clock.time} ${clock.ampm} · Focusing`
                                   : secondsLeft === 0
-                                    ? 'Complete'
-                                    : 'Pomodoro · Tap time to start'}
+                                    ? `${clock.time} ${clock.ampm} · Complete`
+                                    : `${clock.time} ${clock.ampm} · Tap to start`}
                         </Typography>
 
                         {/* Fixed-height hero digits (tap directly to start/pause in Pomodoro mode) */}
@@ -667,10 +1078,10 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                             )}
                         </Box>
 
-                        {/* Reserved hairline + ultra-calm single-line Pomodoro slot (fixed height = zero shift) */}
+                        {/* Reserved hairline + calm mode-switch pill slot (fixed height = zero shift) */}
                         <Box
                             sx={{
-                                height: '42px',
+                                height: '44px',
                                 width: '100%',
                                 mt: 0.85,
                                 display: 'flex',
@@ -683,7 +1094,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                             {/* Progress hairline (invisible in clock mode, reserves exact 3px) */}
                             <Box
                                 sx={{
-                                    width: isRotated ? '185px' : '215px',
+                                    width: isRotated ? '190px' : '220px',
                                     height: '3px',
                                     borderRadius: 'var(--rad-pill)',
                                     background: 'color-mix(in srgb, var(--glass-ink) 12%, transparent)',
@@ -703,108 +1114,49 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                                 />
                             </Box>
 
-                            {/* Sleek Pomodoro sub-slot (completely hidden in Clock mode for pure calm) */}
-                            {isTimerMode && (
+                            {/* Clock mode: single calm "Pomodoro" pill | Pomodoro mode: "Clock" pill + sleek controls */}
+                            {!isTimerMode ? (
                                 <Box
                                     sx={{
-                                        height: '30px',
+                                        height: '28px',
                                         display: 'flex',
                                         alignItems: 'center',
-                                        gap: 0.65,
+                                        opacity: 0.68,
+                                        transition: 'opacity 0.2s ease',
+                                        '&:hover, &:focus-within': { opacity: 1 },
+                                    }}
+                                >
+                                    <Box
+                                        component="button"
+                                        type="button"
+                                        onClick={() => handleSelectMode('25')}
+                                        sx={modeSwitchPillSx}
+                                    >
+                                        Pomodoro
+                                    </Box>
+                                </Box>
+                            ) : (
+                                <Box
+                                    sx={{
+                                        height: '28px',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 0.55,
                                         opacity: isRunning ? 0.48 : 0.85,
                                         transition: 'opacity 0.2s ease',
                                         '&:hover, &:focus-within': { opacity: 1 },
                                     }}
                                 >
-                                    {isEditingCustom ? (
-                                        <Box
-                                            component="form"
-                                            onSubmit={handleCommitCustom}
-                                            sx={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 0.5,
-                                                px: 1,
-                                                height: '30px',
-                                                borderRadius: 'var(--rad-pill)',
-                                                background:
-                                                    'color-mix(in srgb, var(--glass-ink) 10%, transparent)',
-                                            }}
-                                        >
-                                            <Box
-                                                component="input"
-                                                {...NO_AUTOFILL_NUMERIC_PROPS}
-                                                enterKeyHint="go"
-                                                autoFocus
-                                                value={customDraft}
-                                                onChange={(e) =>
-                                                    setCustomDraft(
-                                                        e.target.value.replace(/[^0-9]/g, '').slice(0, 3)
-                                                    )
-                                                }
-                                                aria-label="Custom focus minutes"
-                                                placeholder="15"
-                                                sx={{
-                                                    width: '40px',
-                                                    background: 'transparent',
-                                                    border: 'none',
-                                                    outline: 'none',
-                                                    color: 'var(--color-text)',
-                                                    fontFamily: 'inherit',
-                                                    fontSize: '0.82rem',
-                                                    fontWeight: 800,
-                                                    textAlign: 'center',
-                                                    fontVariantNumeric: 'tabular-nums',
-                                                }}
-                                            />
-                                            <Typography
-                                                sx={{
-                                                    fontSize: '0.7rem',
-                                                    fontWeight: 700,
-                                                    color: 'var(--color-text-muted)',
-                                                }}
-                                            >
-                                                min
-                                            </Typography>
-                                            <Box
-                                                component="button"
-                                                type="submit"
-                                                sx={{
-                                                    border: 'none',
-                                                    outline: 'none',
-                                                    cursor: 'pointer',
-                                                    px: 1.15,
-                                                    height: '22px',
-                                                    borderRadius: 'var(--rad-pill)',
-                                                    background: 'var(--color-primary)',
-                                                    color: 'var(--color-bg)',
-                                                    fontFamily: 'inherit',
-                                                    fontSize: '0.7rem',
-                                                    fontWeight: 800,
-                                                }}
-                                            >
-                                                Set
-                                            </Box>
-                                            <Box
-                                                component="button"
-                                                type="button"
-                                                onClick={() => setIsEditingCustom(false)}
-                                                sx={{
-                                                    border: 'none',
-                                                    outline: 'none',
-                                                    cursor: 'pointer',
-                                                    px: 0.5,
-                                                    background: 'transparent',
-                                                    color: 'var(--color-text-muted)',
-                                                    fontFamily: 'inherit',
-                                                    fontSize: '0.72rem',
-                                                    fontWeight: 700,
-                                                }}
-                                            >
-                                                ✕
-                                            </Box>
-                                        </Box>
-                                    ) : isRunning ? (
+                                    <Box
+                                        component="button"
+                                        type="button"
+                                        onClick={() => handleSelectMode('clock')}
+                                        sx={modeSwitchPillSx}
+                                    >
+                                        Clock
+                                    </Box>
+
+                                    {isRunning ? (
                                         <Box
                                             component="button"
                                             type="button"
@@ -813,11 +1165,10 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                                                 border: 'none',
                                                 outline: 'none',
                                                 cursor: 'pointer',
-                                                px: 1.25,
+                                                px: 1.15,
                                                 height: '26px',
                                                 borderRadius: 'var(--rad-pill)',
-                                                background:
-                                                    'color-mix(in srgb, var(--glass-ink) 10%, transparent)',
+                                                background: 'transparent',
                                                 color: 'var(--color-text-muted)',
                                                 fontFamily: 'inherit',
                                                 fontSize: '0.72rem',
@@ -833,7 +1184,10 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                                                 { id: '50', label: '50m' },
                                                 {
                                                     id: 'custom',
-                                                    label: mode === 'custom' ? `${customMinutes}m` : 'Custom',
+                                                    label:
+                                                        mode === 'custom'
+                                                            ? formatMinutesCompact(customMinutes)
+                                                            : 'Custom',
                                                 },
                                             ].map((tab) => {
                                                 const active = mode === tab.id;
@@ -847,11 +1201,11 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                                                             border: 'none',
                                                             outline: 'none',
                                                             cursor: 'pointer',
-                                                            px: 1.2,
+                                                            px: 1.05,
                                                             height: '26px',
                                                             borderRadius: 'var(--rad-pill)',
                                                             fontFamily: 'inherit',
-                                                            fontSize: '0.74rem',
+                                                            fontSize: '0.73rem',
                                                             fontWeight: 700,
                                                             background: active
                                                                 ? 'color-mix(in srgb, var(--color-primary) 22%, transparent)'
@@ -874,7 +1228,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                                                         border: 'none',
                                                         outline: 'none',
                                                         cursor: 'pointer',
-                                                        px: 1,
+                                                        px: 0.9,
                                                         height: '26px',
                                                         borderRadius: 'var(--rad-pill)',
                                                         background: 'transparent',
@@ -894,6 +1248,16 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                         </Box>
                     </Box>
                 </Box>
+
+                {/* Custom Zero-Keyboard Duration Picker (rendered inside stage for seamless rotation + fullscreen) */}
+                {isPickerOpen && (
+                    <ZenDurationPicker
+                        initialMinutes={customMinutes}
+                        isRotated={isRotated}
+                        onCancel={() => setIsPickerOpen(false)}
+                        onConfirm={handleConfirmCustomMinutes}
+                    />
+                )}
             </Box>
         </Box>,
         document.body
