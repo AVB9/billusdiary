@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import GlassPanel from '@ui/GlassPanel';
 import GlassInput from '@ui/GlassInput';
+import EditableListRow from '@ui/EditableListRow';
 import Toggle from '@ui/Toggle';
 import { PillButton } from '@ui/Button';
 import BilluFooter from '@ui/BilluFooter';
@@ -974,6 +975,20 @@ export default function SettingsTab({ uid, isActive = true }) {
                 subtitle="Save your current palette (wallpaper is not saved!)"
                 confirmText={themeNameDraft.trim() ? 'Save Preset' : 'Save Active'}
                 cancelText="Close"
+                customLeftAction={
+                    editingThemeId ? (
+                        <PillButton
+                            variant="danger"
+                            size="sm"
+                            onClick={() => {
+                                deleteSavedTheme(editingThemeId);
+                                setEditingThemeId(null);
+                            }}
+                        >
+                            Delete
+                        </PillButton>
+                    ) : null
+                }
             >
                 <Stack spacing={2}>
                     {/* Current palette + Frost Blur readout + GlassInput */}
@@ -1107,47 +1122,14 @@ export default function SettingsTab({ uid, isActive = true }) {
                                 const isCurrent = matchingSavedTheme?.id === item.id;
                                 const isEditing = editingThemeId === item.id;
                                 return (
-                                    <Box
+                                    <EditableListRow
                                         key={item.id}
-                                        onClick={() => {
-                                            if (isEditing) return;
-                                            applySavedTheme(item);
-                                            showToast(`Applied "${item.name}" on this device`, 'info');
-                                            setIsThemesSheetOpen(false);
-                                        }}
-                                        role="button"
-                                        tabIndex={0}
-                                        onKeyDown={(e) => {
-                                            if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
-                                                applySavedTheme(item);
-                                                setIsThemesSheetOpen(false);
-                                            }
-                                        }}
-                                        sx={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: 1,
-                                            px: 1.4,
-                                            py: 1,
-                                            borderRadius: 'var(--rad-inner, 14px)',
-                                            cursor: isEditing ? 'default' : 'pointer',
-                                            background: isCurrent
-                                                ? 'color-mix(in srgb, var(--color-primary) 16%, transparent)'
-                                                : 'color-mix(in srgb, var(--glass-ink) 6%, transparent)',
-                                            transition: 'background-color 0.2s var(--ease-spring)',
-                                        }}
-                                    >
-                                        <Box
-                                            sx={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 1,
-                                                minWidth: 0,
-                                                flex: 1,
-                                            }}
-                                        >
-                                            <Box sx={{ display: 'flex', gap: 0.4, flexShrink: 0 }}>
+                                        isActive={isCurrent}
+                                        isEditing={isEditing}
+                                        title={item.name}
+                                        subtitle={`Blur ${item.bgFrost ?? DEFAULT_THEME.bgFrost}px`}
+                                        leading={
+                                            <Box sx={{ display: 'flex', gap: 0.4, flexShrink: 0, pt: isEditing ? 0.55 : 0 }}>
                                                 {[item.bg, item.primary, item.text].map((c, idx) => (
                                                     <Box
                                                         key={`${item.id}-${idx}`}
@@ -1162,119 +1144,56 @@ export default function SettingsTab({ uid, isActive = true }) {
                                                     />
                                                 ))}
                                             </Box>
-
-                                            {isEditing ? (
-                                                <Box
-                                                    component="input"
-                                                    type="search"
-                                                    autoComplete="off"
-                                                    autoCorrect="off"
-                                                    spellCheck={false}
-                                                    enterKeyHint="done"
-                                                    data-lpignore="true"
-                                                    data-1p-ignore="true"
-                                                    data-form-type="other"
-                                                    autoFocus
-                                                    value={editingThemeName}
-                                                    maxLength={28}
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    onChange={(e) =>
-                                                        setEditingThemeName(e.target.value)
-                                                    }
-                                                    onKeyDown={(e) => {
-                                                        e.stopPropagation();
-                                                        if (e.key === 'Enter') {
-                                                            handleCommitRenameTheme(item.id);
-                                                        } else if (e.key === 'Escape') {
-                                                            setEditingThemeId(null);
-                                                        }
-                                                    }}
-                                                    sx={{
-                                                        flex: 1,
-                                                        minWidth: 0,
-                                                        background: 'transparent',
-                                                        border: 'none',
-                                                        borderBottom:
-                                                            '1px solid var(--color-primary)',
-                                                        outline: 'none',
-                                                        color: 'var(--color-text)',
-                                                        fontFamily: 'inherit',
-                                                        fontSize: '0.86rem',
-                                                        fontWeight: 700,
-                                                        py: 0.25,
-                                                    }}
-                                                />
-                                            ) : (
-                                                <Box sx={{ minWidth: 0 }}>
-                                                    <Typography
-                                                        noWrap
-                                                        sx={{
-                                                            fontSize: '0.86rem',
-                                                            fontWeight: 700,
-                                                            color: isCurrent
-                                                                ? 'var(--color-primary)'
-                                                                : 'var(--color-text)',
-                                                        }}
-                                                    >
-                                                        {item.name}
-                                                    </Typography>
-                                                    <Typography
-                                                        sx={{
-                                                            fontSize: '0.68rem',
-                                                            color: 'var(--color-text-muted)',
-                                                        }}
-                                                    >
-                                                        Blur {item.bgFrost ?? DEFAULT_THEME.bgFrost}
-                                                        px
-                                                    </Typography>
-                                                </Box>
-                                            )}
-                                        </Box>
-
-                                        <Box
-                                            sx={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 0.6,
-                                                flexShrink: 0,
-                                            }}
-                                        >
-                                            {isEditing ? (
-                                                <PillButton
-                                                    variant="tint"
-                                                    size="sm"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleCommitRenameTheme(item.id);
-                                                    }}
-                                                >
-                                                    Save
-                                                </PillButton>
-                                            ) : (
-                                                <PillButton
-                                                    variant="neutral"
-                                                    size="sm"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setEditingThemeId(item.id);
-                                                        setEditingThemeName(item.name);
-                                                    }}
-                                                >
-                                                    Edit
-                                                </PillButton>
-                                            )}
-                                            <PillButton
-                                                variant="danger"
-                                                size="sm"
-                                                onClick={(e) => {
+                                        }
+                                        onSelect={() => {
+                                            applySavedTheme(item);
+                                            showToast(`Applied "${item.name}" on this device`, 'info');
+                                            setIsThemesSheetOpen(false);
+                                        }}
+                                        onStartEdit={() => {
+                                            setEditingThemeId(item.id);
+                                            setEditingThemeName(item.name);
+                                        }}
+                                        onSaveEdit={() => handleCommitRenameTheme(item.id)}
+                                        renderEditContent={() => (
+                                            <Box
+                                                component="input"
+                                                type="search"
+                                                autoComplete="off"
+                                                autoCorrect="off"
+                                                spellCheck={false}
+                                                enterKeyHint="done"
+                                                data-lpignore="true"
+                                                data-1p-ignore="true"
+                                                data-form-type="other"
+                                                value={editingThemeName}
+                                                maxLength={28}
+                                                onChange={(e) =>
+                                                    setEditingThemeName(e.target.value)
+                                                }
+                                                onKeyDown={(e) => {
                                                     e.stopPropagation();
-                                                    deleteSavedTheme(item.id);
+                                                    if (e.key === 'Enter') {
+                                                        handleCommitRenameTheme(item.id);
+                                                    } else if (e.key === 'Escape') {
+                                                        setEditingThemeId(null);
+                                                    }
                                                 }}
-                                            >
-                                                Delete
-                                            </PillButton>
-                                        </Box>
-                                    </Box>
+                                                sx={{
+                                                    width: '100%',
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    borderBottom: '1px solid var(--color-primary)',
+                                                    outline: 'none',
+                                                    color: 'var(--color-text)',
+                                                    fontFamily: 'inherit',
+                                                    fontSize: '0.86rem',
+                                                    fontWeight: 700,
+                                                    py: 0.25,
+                                                }}
+                                            />
+                                        )}
+                                    />
                                 );
                             })}
                         </Stack>

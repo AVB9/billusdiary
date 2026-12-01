@@ -1,12 +1,12 @@
 // src/widgets/todays-masti/TodaysMastiWidget.jsx
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
 import { useWidgetSize } from '@widgets/useWidgetSize';
 import { UserDataContext } from '@/hooks/userDataContext';
-import { subscribeToTodos } from '@services/tododb';
+import { getNextStatus, saveTodosForDate, subscribeToTodos } from '@services/tododb';
 import { getTodayKey } from '@/utils/dates';
 
 function navigateToTodo() {
@@ -15,6 +15,7 @@ function navigateToTodo() {
     );
 }
 
+// Pure solid-accent circular progress ring (zero gradient, zero 0% flash)
 function CircularProgressRing({ percent, size = 66, strokeWidth = 6, done, total }) {
     const radius = (size - strokeWidth) / 2;
     const circumference = 2 * Math.PI * radius;
@@ -22,22 +23,13 @@ function CircularProgressRing({ percent, size = 66, strokeWidth = 6, done, total
 
     return (
         <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-                <defs>
-                    <linearGradient id="todoRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="var(--color-primary)" />
-                        <stop
-                            offset="100%"
-                            stopColor="color-mix(in srgb, var(--color-primary) 55%, var(--color-text) 45%)"
-                        />
-                    </linearGradient>
-                </defs>
+            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block' }}>
                 <circle
                     cx={size / 2}
                     cy={size / 2}
                     r={radius}
                     fill="none"
-                    stroke="color-mix(in srgb, var(--color-text) 14%, transparent)"
+                    stroke="color-mix(in srgb, var(--glass-ink) 12%, transparent)"
                     strokeWidth={strokeWidth}
                 />
                 {percent > 0 && (
@@ -46,13 +38,15 @@ function CircularProgressRing({ percent, size = 66, strokeWidth = 6, done, total
                         cy={size / 2}
                         r={radius}
                         fill="none"
-                        stroke="url(#todoRingGrad)"
+                        stroke="var(--color-primary)"
                         strokeWidth={strokeWidth}
                         strokeLinecap="round"
                         strokeDasharray={circumference}
                         strokeDashoffset={offset}
                         transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                        style={{ transition: 'stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1)' }}
+                        style={{
+                            transition: 'stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+                        }}
                     />
                 )}
             </svg>
@@ -61,6 +55,7 @@ function CircularProgressRing({ percent, size = 66, strokeWidth = 6, done, total
                     position: 'absolute',
                     inset: 0,
                     display: 'flex',
+                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
                     pointerEvents: 'none',
@@ -69,9 +64,10 @@ function CircularProgressRing({ percent, size = 66, strokeWidth = 6, done, total
                 <Typography
                     sx={{
                         fontWeight: 800,
-                        fontSize: size >= 84 ? '1.12rem' : '0.92rem',
+                        fontSize: size >= 92 ? '1.25rem' : size >= 76 ? '1.05rem' : '0.88rem',
                         color: 'var(--color-text)',
                         lineHeight: 1,
+                        letterSpacing: '-0.02em',
                         fontVariantNumeric: 'tabular-nums',
                     }}
                 >
@@ -82,7 +78,119 @@ function CircularProgressRing({ percent, size = 66, strokeWidth = 6, done, total
     );
 }
 
-function TodoWidgetBody({ tasks }) {
+// Tappable borderless tonal task row (tap status circle to cycle todo -> in-progress -> done)
+function TaskPreviewRow({ task, compact = false, onCycleStatus }) {
+    const isActive = task.status === 'in-progress';
+    const isDone = task.status === 'done';
+
+    return (
+        <Box
+            sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: compact ? 0.75 : 0.9,
+                px: compact ? 0.9 : 1.15,
+                py: compact ? 0.55 : 0.7,
+                borderRadius: 'var(--rad-sm, 10px)',
+                background: isActive
+                    ? 'color-mix(in srgb, var(--color-primary) 13%, transparent)'
+                    : 'color-mix(in srgb, var(--glass-ink) 5%, transparent)',
+                border: isActive
+                    ? '1px solid color-mix(in srgb, var(--color-primary) 30%, transparent)'
+                    : '1px solid color-mix(in srgb, var(--glass-ink) 8%, transparent)',
+                minWidth: 0,
+                transition: 'background 0.18s ease, border-color 0.18s ease',
+            }}
+        >
+            <Box
+                component="button"
+                type="button"
+                aria-label={`Advance "${task.text}" status`}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onCycleStatus(task.id);
+                }}
+                sx={{
+                    width: compact ? 16 : 18,
+                    height: compact ? 16 : 18,
+                    borderRadius: '50%',
+                    flexShrink: 0,
+                    p: 0,
+                    border: isDone
+                        ? 'none'
+                        : isActive
+                          ? '2px solid var(--color-primary)'
+                          : '1.5px solid color-mix(in srgb, var(--color-text-muted) 55%, transparent)',
+                    background: isDone ? 'var(--color-primary)' : 'transparent',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    WebkitTapHighlightColor: 'transparent',
+                }}
+            >
+                {isActive && (
+                    <Box
+                        sx={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: '50%',
+                            background: 'var(--color-primary)',
+                        }}
+                    />
+                )}
+                {isDone && (
+                    <svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="var(--color-bg)"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                    >
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                )}
+            </Box>
+
+            <Typography
+                noWrap
+                sx={{
+                    flex: 1,
+                    minWidth: 0,
+                    fontSize: compact ? '0.76rem' : '0.82rem',
+                    fontWeight: isActive ? 700 : 500,
+                    color: 'var(--color-text)',
+                    opacity: isDone ? 0.5 : isActive ? 1 : 0.88,
+                    textDecoration: isDone ? 'line-through' : 'none',
+                    lineHeight: 1.25,
+                }}
+            >
+                {task.text}
+            </Typography>
+
+            {isActive && !compact && (
+                <Typography
+                    sx={{
+                        fontSize: '0.6rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.07em',
+                        textTransform: 'uppercase',
+                        color: 'var(--color-primary)',
+                        flexShrink: 0,
+                    }}
+                >
+                    Now
+                </Typography>
+            )}
+        </Box>
+    );
+}
+
+function TodoWidgetBody({ tasks, onCycleStatus }) {
     const { width, height } = useWidgetSize();
 
     const stats = useMemo(() => {
@@ -90,28 +198,29 @@ function TodoWidgetBody({ tasks }) {
         const done = tasks.filter((t) => t.status === 'done').length;
         const remaining = total - done;
         const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-        const pendingTasks = [
-            ...tasks.filter((t) => t.status === 'in-progress'),
-            ...tasks.filter((t) => t.status === 'todo'),
-        ];
-        return { total, done, remaining, percent, pendingTasks };
+        const inProgress = tasks.filter((t) => t.status === 'in-progress');
+        const todo = tasks.filter((t) => t.status === 'todo');
+        const pendingTasks = [...inProgress, ...todo];
+        return { total, done, remaining, percent, inProgress, pendingTasks };
     }, [tasks]);
 
-    const bottomLabel =
+    const statusCaption =
         stats.total === 0
             ? '0 TODO'
             : stats.remaining === 0
               ? 'All Done'
-              : `${stats.remaining} TODO`;
+              : `${stats.remaining} LEFT`;
 
-    // Small / compact square-ish sizes (e.g. 5×1, 6×1 mobile or 2×1, 3×1 desktop):
-    // Circular progress ring with x/x inside + "<N> TODO" / "All Done" bottom-center
-    const isCircularMode = (width > 0 && width < 220 && height < 185) || (width === 0 && height === 0);
+    const isAllDone = stats.total > 0 && stats.remaining === 0;
+    const isSingleRow = height > 0 && height < 155;
+    const isNarrow = width > 0 && width < 235;
+    const isBoard = width >= 340 && height >= 240;
 
-    if (isCircularMode) {
+    // 1. MINI (narrow 1-row — pure centered circular ring + status label)
+    if ((isSingleRow && isNarrow) || (width === 0 && height === 0)) {
         const ringSize =
             height > 0
-                ? Math.max(54, Math.min(82, Math.round(Math.min(width || 110, height - 22) * 0.86)))
+                ? Math.max(54, Math.min(82, Math.round(Math.min(width || 110, height - 24) * 0.88)))
                 : 64;
 
         return (
@@ -143,27 +252,220 @@ function TodoWidgetBody({ tasks }) {
                 <Typography
                     noWrap
                     sx={{
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        letterSpacing: '0.02em',
-                        color:
-                            stats.total > 0 && stats.remaining === 0
-                                ? 'var(--color-primary)'
-                                : 'var(--color-text-muted)',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.05em',
+                        color: isAllDone ? 'var(--color-primary)' : 'var(--color-text-muted)',
                         lineHeight: 1.1,
                         maxWidth: '100%',
                     }}
                 >
-                    {bottomLabel}
+                    {statusCaption}
                 </Typography>
             </Box>
         );
     }
 
-    // Larger versions (wide 1-row or multi-row 2×/3×): Horizontal progress bar + optional task list
-    const isMultiRow = height >= 165;
-    const maxVisibleTasks = height >= 260 ? 4 : isMultiRow ? 2 : 1;
-    const previewTasks = stats.pendingTasks.slice(0, maxVisibleTasks);
+    // 2. STRIP (wide 1-row — circular ring on left + current/next task spotlight on right)
+    if (isSingleRow) {
+        const currentTask = stats.pendingTasks[0] || null;
+        const extraCount = Math.max(0, stats.pendingTasks.length - 1);
+        const ringSize = Math.max(58, Math.min(76, height - 18));
+
+        return (
+            <Box
+                onClick={navigateToTodo}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && navigateToTodo()}
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.75,
+                    px: 0.75,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                }}
+            >
+                <CircularProgressRing
+                    percent={stats.percent}
+                    size={ringSize}
+                    strokeWidth={6}
+                    done={stats.done}
+                    total={stats.total}
+                />
+
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.4 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                        <Typography
+                            sx={{
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                letterSpacing: '0.09em',
+                                textTransform: 'uppercase',
+                                color:
+                                    currentTask?.status === 'in-progress' || isAllDone
+                                        ? 'var(--color-primary)'
+                                        : 'var(--color-text-muted)',
+                            }}
+                        >
+                            {currentTask
+                                ? currentTask.status === 'in-progress'
+                                    ? 'In Progress'
+                                    : 'Up Next'
+                                : isAllDone
+                                  ? 'All Done'
+                                  : 'Today'}
+                        </Typography>
+                        {extraCount > 0 && (
+                            <Typography
+                                sx={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: 700,
+                                    color: 'var(--color-text-muted)',
+                                    flexShrink: 0,
+                                    fontVariantNumeric: 'tabular-nums',
+                                }}
+                            >
+                                +{extraCount} more
+                            </Typography>
+                        )}
+                    </Box>
+
+                    {currentTask ? (
+                        <TaskPreviewRow
+                            task={currentTask}
+                            compact
+                            onCycleStatus={onCycleStatus}
+                        />
+                    ) : (
+                        <Typography
+                            noWrap
+                            sx={{
+                                fontSize: '0.84rem',
+                                fontWeight: 600,
+                                color: 'var(--color-text-muted)',
+                            }}
+                        >
+                            {isAllDone ? 'Everything cleared for today' : 'Tap to add a task'}
+                        </Typography>
+                    )}
+                </Box>
+            </Box>
+        );
+    }
+
+    // 3. BAR & TALL (narrow multi-row — centered circular ring + 1 to 3 upcoming tasks below)
+    if (isNarrow) {
+        const isTall = height >= 260;
+        const maxTasks = isTall ? 3 : 2;
+        const visibleTasks = stats.pendingTasks.slice(0, maxTasks);
+        const overflowCount = Math.max(0, stats.pendingTasks.length - visibleTasks.length);
+        const ringSize = isTall ? 84 : 72;
+
+        return (
+            <Box
+                onClick={navigateToTodo}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && navigateToTodo()}
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: 1.1,
+                    p: 0.5,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                }}
+            >
+                {/* Header */}
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
+                    <Typography
+                        sx={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            letterSpacing: '0.09em',
+                            textTransform: 'uppercase',
+                            color: 'var(--color-primary)',
+                        }}
+                    >
+                        TODO
+                    </Typography>
+                    <Typography
+                        sx={{
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            color: isAllDone ? 'var(--color-primary)' : 'var(--color-text-muted)',
+                            fontVariantNumeric: 'tabular-nums',
+                        }}
+                    >
+                        {statusCaption}
+                    </Typography>
+                </Box>
+
+                {/* Centered circular ring */}
+                <Box sx={{ display: 'flex', justifyContent: 'center', my: 'auto' }}>
+                    <CircularProgressRing
+                        percent={stats.percent}
+                        size={ringSize}
+                        strokeWidth={6.5}
+                        done={stats.done}
+                        total={stats.total}
+                    />
+                </Box>
+
+                {/* Upcoming tasks */}
+                <Stack spacing={0.55} sx={{ minWidth: 0 }}>
+                    {visibleTasks.length > 0 ? (
+                        <>
+                            {visibleTasks.map((task) => (
+                                <TaskPreviewRow
+                                    key={task.id}
+                                    task={task}
+                                    compact
+                                    onCycleStatus={onCycleStatus}
+                                />
+                            ))}
+                            {overflowCount > 0 && (
+                                <Typography
+                                    sx={{
+                                        fontSize: '0.66rem',
+                                        fontWeight: 700,
+                                        color: 'var(--color-text-muted)',
+                                        textAlign: 'center',
+                                        pt: 0.15,
+                                    }}
+                                >
+                                    +{overflowCount} more
+                                </Typography>
+                            )}
+                        </>
+                    ) : (
+                        <Typography
+                            noWrap
+                            sx={{
+                                fontSize: '0.74rem',
+                                fontWeight: 600,
+                                color: 'var(--color-text-muted)',
+                                textAlign: 'center',
+                                py: 0.5,
+                            }}
+                        >
+                            {isAllDone ? 'All clear today' : 'Tap to add a task'}
+                        </Typography>
+                    )}
+                </Stack>
+            </Box>
+        );
+    }
+
+    // 4. WIDE & BOARD (spacious 2-column layout: circular ring pillar on left + scrollable full queue on right)
+    const ringSize = isBoard ? 104 : 86;
 
     return (
         <Box
@@ -174,125 +476,156 @@ function TodoWidgetBody({ tasks }) {
             sx={{
                 width: '100%',
                 height: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: isMultiRow ? 'space-between' : 'center',
-                gap: isMultiRow ? 1.25 : 0.9,
+                display: 'grid',
+                gridTemplateColumns: isBoard
+                    ? 'minmax(124px, 0.4fr) minmax(0, 1fr)'
+                    : 'minmax(108px, 0.42fr) minmax(0, 1fr)',
+                gap: isBoard ? 2 : 1.5,
+                p: isBoard ? 1 : 0.65,
+                alignItems: 'stretch',
                 cursor: 'pointer',
                 userSelect: 'none',
-                px: 0.5,
-                py: 0.25,
             }}
         >
-            {/* Top summary row */}
-            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
-                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.85, minWidth: 0 }}>
-                    <Typography
-                        sx={{
-                            fontSize: isMultiRow ? '1.6rem' : '1.38rem',
-                            fontWeight: 800,
-                            lineHeight: 1,
-                            color: 'var(--color-text)',
-                            fontVariantNumeric: 'tabular-nums',
-                        }}
-                    >
-                        {stats.done}/{stats.total}
-                    </Typography>
-                    <Typography
-                        noWrap
-                        sx={{
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                            color:
-                                stats.total > 0 && stats.remaining === 0
-                                    ? 'var(--color-primary)'
-                                    : 'var(--color-text-muted)',
-                        }}
-                    >
-                        {bottomLabel}
-                    </Typography>
-                </Box>
-
+            {/* Left Ring Pillar */}
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    py: 0.5,
+                    px: 0.75,
+                    borderRadius: 'var(--rad-md, 14px)',
+                    background: 'color-mix(in srgb, var(--glass-ink) 4%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--glass-ink) 8%, transparent)',
+                }}
+            >
                 <Typography
                     sx={{
-                        fontSize: '0.78rem',
+                        fontSize: '0.68rem',
                         fontWeight: 800,
+                        letterSpacing: '0.09em',
+                        textTransform: 'uppercase',
                         color: 'var(--color-primary)',
-                        px: 1.1,
-                        py: 0.25,
-                        borderRadius: 'var(--rad-pill)',
-                        background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
-                        fontVariantNumeric: 'tabular-nums',
-                        flexShrink: 0,
                     }}
                 >
-                    {stats.percent}%
+                    TODO
+                </Typography>
+
+                <CircularProgressRing
+                    percent={stats.percent}
+                    size={ringSize}
+                    strokeWidth={isBoard ? 7.5 : 6.5}
+                    done={stats.done}
+                    total={stats.total}
+                />
+
+                <Typography
+                    noWrap
+                    sx={{
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.04em',
+                        color: isAllDone ? 'var(--color-primary)' : 'var(--color-text-muted)',
+                        fontVariantNumeric: 'tabular-nums',
+                    }}
+                >
+                    {statusCaption}
                 </Typography>
             </Box>
 
-            {/* Horizontal progress bar */}
+            {/* Right Upcoming Tasks Queue (scrollable, shows all pending tasks) */}
             <Box
                 sx={{
-                    width: '100%',
-                    height: isMultiRow ? 9 : 8,
-                    borderRadius: 'var(--rad-pill)',
-                    background: 'color-mix(in srgb, var(--color-text) 12%, transparent)',
-                    overflow: 'hidden',
-                    flexShrink: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minWidth: 0,
+                    minHeight: 0,
+                    py: 0.25,
                 }}
             >
                 <Box
                     sx={{
-                        width: `${stats.percent}%`,
-                        height: '100%',
-                        borderRadius: 'var(--rad-pill)',
-                        background:
-                            'linear-gradient(90deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 60%, var(--color-text) 40%))',
-                        transition: 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1,
+                        mb: 0.85,
+                        flexShrink: 0,
                     }}
-                />
-            </Box>
+                >
+                    <Typography
+                        sx={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            letterSpacing: '0.08em',
+                            textTransform: 'uppercase',
+                            color: 'var(--color-text-muted)',
+                        }}
+                    >
+                        {stats.inProgress.length > 0 ? 'Current & Upcoming' : 'Upcoming'}
+                    </Typography>
+                </Box>
 
-            {/* Pending tasks preview on larger cards */}
-            {previewTasks.length > 0 && height >= 82 && (
-                <Stack spacing={0.6} sx={{ minWidth: 0, mt: isMultiRow ? 0.25 : 0 }}>
-                    {previewTasks.map((task) => (
-                        <Box
-                            key={task.id}
+                {stats.pendingTasks.length > 0 ? (
+                    <Box
+                        className="billu-scroll"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        sx={{
+                            flex: 1,
+                            minHeight: 0,
+                            touchAction: 'pan-y',
+                            pr: 0.35,
+                        }}
+                    >
+                        <Stack spacing={isBoard ? 0.7 : 0.6} sx={{ minWidth: 0 }}>
+                            {stats.pendingTasks.map((task) => (
+                                <TaskPreviewRow
+                                    key={task.id}
+                                    task={task}
+                                    compact={!isBoard}
+                                    onCycleStatus={onCycleStatus}
+                                />
+                            ))}
+                        </Stack>
+                    </Box>
+                ) : (
+                    <Box
+                        sx={{
+                            flex: 1,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            textAlign: 'center',
+                            borderRadius: 'var(--rad-md, 14px)',
+                            border: '1px dashed color-mix(in srgb, var(--glass-ink) 12%, transparent)',
+                            px: 1.5,
+                        }}
+                    >
+                        <Typography
                             sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 0.75,
-                                minWidth: 0,
+                                fontSize: '0.84rem',
+                                fontWeight: 700,
+                                color: isAllDone ? 'var(--color-primary)' : 'var(--color-text)',
                             }}
                         >
-                            <Box
-                                sx={{
-                                    width: 6,
-                                    height: 6,
-                                    borderRadius: '50%',
-                                    flexShrink: 0,
-                                    background:
-                                        task.status === 'in-progress'
-                                            ? 'var(--color-primary)'
-                                            : 'color-mix(in srgb, var(--color-text) 32%, transparent)',
-                                }}
-                            />
-                            <Typography
-                                noWrap
-                                sx={{
-                                    fontSize: '0.78rem',
-                                    fontWeight: 500,
-                                    color: 'var(--color-text)',
-                                    opacity: 0.88,
-                                }}
-                            >
-                                {task.text}
-                            </Typography>
-                        </Box>
-                    ))}
-                </Stack>
-            )}
+                            {isAllDone ? 'All caught up' : 'No tasks yet'}
+                        </Typography>
+                        <Typography
+                            sx={{
+                                fontSize: '0.72rem',
+                                fontWeight: 500,
+                                color: 'var(--color-text-muted)',
+                                mt: 0.3,
+                            }}
+                        >
+                            {isAllDone ? 'Enjoy the calm' : 'Tap to plan your day'}
+                        </Typography>
+                    </Box>
+                )}
+            </Box>
         </Box>
     );
 }
@@ -309,9 +642,25 @@ export default function TodaysMastiWidget() {
         return () => unsub?.();
     }, [uid, todayKey]);
 
+    const handleCycleStatus = useCallback(
+        (taskId) => {
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                navigator.vibrate(10);
+            }
+            setTasks((prev) => {
+                const next = prev.map((t) =>
+                    t.id === taskId ? { ...t, status: getNextStatus(t.status) } : t
+                );
+                saveTodosForDate(uid, todayKey, next).catch(() => {});
+                return next;
+            });
+        },
+        [uid, todayKey]
+    );
+
     return (
-        <WidgetBase minRenderWidth={96} minRenderHeight={64}>
-            <TodoWidgetBody tasks={tasks} />
+        <WidgetBase>
+            <TodoWidgetBody tasks={tasks} onCycleStatus={handleCycleStatus} />
         </WidgetBase>
     );
 }

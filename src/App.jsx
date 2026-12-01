@@ -145,6 +145,21 @@ export default function App() {
         return () => window.removeEventListener('BILLU_NAVIGATE_TAB', handleNavigateTab);
     }, [activeIndex, navConfig]);
 
+    // Guard against OnePlus OxygenOS Alert Slider emitting F3 (Find-in-Page) on mobile browsers
+    useEffect(() => {
+        const isTouchDevice =
+            typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+        if (!isTouchDevice) return undefined;
+        const blockAlertSliderF3 = (e) => {
+            if (e.key === 'F3' || e.keyCode === 114) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        };
+        window.addEventListener('keydown', blockAlertSliderF3, { capture: true });
+        return () => window.removeEventListener('keydown', blockAlertSliderF3, { capture: true });
+    }, []);
+
     useEffect(() => {
         if (!user) return;
         if (navConfig[activeIndex] === 'home') {

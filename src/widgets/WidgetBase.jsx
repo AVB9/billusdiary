@@ -13,8 +13,6 @@ export default function WidgetBase({
     overlays,
     toastMessage,
     noPadding = false,
-    minRenderWidth = 0,
-    minRenderHeight = 0,
 }) {
     const contentRef = useRef(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
@@ -42,12 +40,6 @@ export default function WidgetBase({
         () => computeWidgetSizeMetrics(size.width, size.height),
         [size.width, size.height]
     );
-
-    const needsResize =
-        size.width > 0 &&
-        size.height > 0 &&
-        ((minRenderWidth > 0 && size.width < minRenderWidth) ||
-            (minRenderHeight > 0 && size.height < minRenderHeight));
 
     return (
         <GlassPanel
@@ -131,56 +123,6 @@ export default function WidgetBase({
                     {children}
                 </WidgetSizeContext.Provider>
             </Box>
-
-            {/* FROSTED "RESIZE" GUARD WHEN SQUEEZED BELOW PHYSICAL FLOOR */}
-            {needsResize && (
-                <Box
-                    aria-live="polite"
-                    sx={{
-                        position: 'absolute',
-                        inset: 0,
-                        zIndex: 40,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 0.5,
-                        p: 1.5,
-                        textAlign: 'center',
-                        background: 'color-mix(in srgb, var(--color-surface) 84%, transparent)',
-                        backdropFilter: 'blur(14px)',
-                        WebkitBackdropFilter: 'blur(14px)',
-                        userSelect: 'none',
-                    }}
-                >
-                    <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="var(--color-primary)"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                    >
-                        <polyline points="15 3 21 3 21 9" />
-                        <polyline points="9 21 3 21 3 15" />
-                        <line x1="21" y1="3" x2="14" y2="10" />
-                        <line x1="3" y1="21" x2="10" y2="14" />
-                    </svg>
-                    <Typography
-                        sx={{
-                            fontSize: '0.78rem',
-                            fontWeight: 800,
-                            color: 'var(--color-text)',
-                            letterSpacing: '0.02em',
-                        }}
-                    >
-                        Resize
-                    </Typography>
-                </Box>
-            )}
 
             {/* OVERLAY LAYER */}
             {overlays}

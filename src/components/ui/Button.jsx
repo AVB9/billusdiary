@@ -114,6 +114,11 @@ export function PillButton({
                 '&:active:not(:disabled)': {
                     transform: 'scale(0.95)',
                 },
+                '&:focus-visible': {
+                    outline: 'none',
+                    boxShadow:
+                        'inset 0 0 0 2px var(--color-primary), 0 0 0 2px color-mix(in srgb, var(--color-primary) 32%, transparent)',
+                },
                 '&:disabled': {
                     opacity: 0.38,
                     filter: 'brightness(0.65) saturate(0.45)',

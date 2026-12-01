@@ -1,5 +1,5 @@
 // src/widgets/booknook/BooknookWidget.jsx
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -7,6 +7,7 @@ import WidgetBase from '@widgets/WidgetBase';
 import { useWidgetSize } from '@widgets/useWidgetSize';
 import { PillButton } from '@ui/Button';
 import GlassInput from '@ui/GlassInput';
+import EditableListRow from '@ui/EditableListRow';
 import SystemModal from '@modals/SystemModal';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
@@ -14,17 +15,154 @@ import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 const WIDGET_KEY = 'booknook';
 const DEFAULT_DATA = { books: [], activeBookId: null };
 
+// Tactile linear page pill: single tap advances +1 page cleanly (zero keyboard on Home)
+function PagePill({ currentPage = 0, totalPages = 0, compact = false, onAdvance }) {
+    const isFinished = totalPages > 0 && currentPage >= totalPages;
+    return (
+        <Box
+            component="button"
+            type="button"
+            aria-label={`Page ${currentPage}${totalPages ? ` of ${totalPages}` : ''}. Tap to add 1 page.`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+                e.stopPropagation();
+                e.currentTarget.blur?.();
+                onAdvance();
+            }}
+            sx={{
+                border: '1px solid color-mix(in srgb, var(--color-primary) 34%, transparent)',
+                outline: 'none',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 0.45,
+                height: compact ? '26px' : '30px',
+                px: compact ? 1.15 : 1.4,
+                borderRadius: 'var(--rad-pill)',
+                background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
+                color: 'var(--color-primary)',
+                fontFamily: 'inherit',
+                fontSize: compact ? '0.73rem' : '0.8rem',
+                fontWeight: 800,
+                fontVariantNumeric: 'tabular-nums',
+                flexShrink: 0,
+                WebkitTapHighlightColor: 'transparent',
+                transition: 'transform 0.12s ease, background 0.16s ease',
+                '&:active': { transform: 'scale(0.95)' },
+            }}
+        >
+            <span>
+                p. {currentPage}
+                {!compact && totalPages > 0 ? `/${totalPages}` : ''}
+            </span>
+            {!isFinished && (
+                <Box
+                    component="span"
+                    sx={{
+                        fontSize: compact ? '0.66rem' : '0.7rem',
+                        opacity: 0.72,
+                        fontWeight: 800,
+                    }}
+                >
+                    +1
+                </Box>
+            )}
+        </Box>
+    );
+}
+
+// Vertical indicator dots showing multiple Reading books (signals vertical flick affordance)
+function VerticalReadingDots({ count, activeIdx }) {
+    if (count <= 1) return null;
+    return (
+        <Box
+            sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 0.4,
+                flexShrink: 0,
+            }}
+            aria-hidden="true"
+        >
+            {Array.from({ length: Math.min(count, 5) }).map((_, i) => (
+                <Box
+                    key={i}
+                    sx={{
+                        width: 4,
+                        height: i === activeIdx ? 12 : 4,
+                        borderRadius: 'var(--rad-pill)',
+                        background:
+                            i === activeIdx
+                                ? 'var(--color-primary)'
+                                : 'color-mix(in srgb, var(--glass-ink) 24%, transparent)',
+                        transition: 'height 0.2s ease, background 0.2s ease',
+                    }}
+                />
+            ))}
+        </Box>
+    );
+}
+
 function BooknookBody({
     activeBook,
-    percent,
-    displayedPageVal,
-    onFocusPage,
-    onChangePage,
-    onBlurPage,
+    readingBooks,
+    wantBooks,
+    onAdvanceBookPage,
+    onSelectReadingBook,
+    onCycleReadingBook,
+    onStartReading,
     onOpenModal,
 }) {
-    const { isMicro, isStrip, isCompact, height } = useWidgetSize();
-    const isSingleRow = isMicro || isStrip || (height > 0 && height < 155);
+    const { width, height } = useWidgetSize();
+    const flickRef = useRef({ active: false, startX: 0, startY: 0, swiped: false });
+
+    const isSingleRow = height > 0 && height < 155;
+    const isNarrow = width > 0 && width < 235;
+    const isBoard = width >= 340 && height >= 240;
+    const canFlick = readingBooks.length > 1;
+
+    const activeIdx = Math.max(
+        0,
+        readingBooks.findIndex((b) => b.id === activeBook?.id)
+    );
+    const otherReadingBooks = useMemo(
+        () => readingBooks.filter((b) => b.id !== activeBook?.id),
+        [readingBooks, activeBook]
+    );
+
+    // Operational vertical flick (up/down) with pointer capture so page scroll never steals it
+    const handleFlickDown = (e) => {
+        if (!canFlick) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        flickRef.current = { active: true, startX: e.clientX, startY: e.clientY, swiped: false };
+    };
+
+    const handleFlickUp = (e) => {
+        if (!flickRef.current.active) return;
+        flickRef.current.active = false;
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+        const dx = e.clientX - flickRef.current.startX;
+        const dy = e.clientY - flickRef.current.startY;
+        if (Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx)) {
+            flickRef.current.swiped = true;
+            // Flick up -> next book; flick down -> previous book
+            onCycleReadingBook(dy < 0 ? 1 : -1);
+            window.setTimeout(() => {
+                flickRef.current.swiped = false;
+            }, 90);
+        }
+    };
+
+    const handleFlickCancel = () => {
+        flickRef.current.active = false;
+    };
+
+    const handleCardClick = () => {
+        if (flickRef.current.swiped) return;
+        onOpenModal();
+    };
 
     if (!activeBook) {
         return (
@@ -50,17 +188,163 @@ function BooknookBody({
                 <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--color-text)' }}>
                     Booknook
                 </Typography>
-                <Typography sx={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
-                    Tap to add a book
+                <Typography sx={{ fontSize: '0.73rem', color: 'var(--color-text-muted)' }}>
+                    {wantBooks.length > 0
+                        ? `${wantBooks.length} in Want To · Tap to start`
+                        : 'Tap to add a book'}
                 </Typography>
             </Box>
         );
     }
 
+    // 1. MINI (narrow 1-row — book title + author + tappable page pill + vertical flick)
+    if (isSingleRow && isNarrow) {
+        return (
+            <Box
+                onClick={handleCardClick}
+                onPointerDown={handleFlickDown}
+                onPointerUp={handleFlickUp}
+                onPointerCancel={handleFlickCancel}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpenModal()}
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 0.5,
+                    px: 0.35,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    touchAction: canFlick ? 'none' : 'auto',
+                }}
+            >
+                <Box
+                    sx={{
+                        flex: 1,
+                        minWidth: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 0.35,
+                        textAlign: 'center',
+                    }}
+                >
+                    <Typography
+                        noWrap
+                        sx={{
+                            fontSize: '0.82rem',
+                            fontWeight: 800,
+                            color: 'var(--color-text)',
+                            lineHeight: 1.15,
+                            maxWidth: '100%',
+                        }}
+                    >
+                        {activeBook.title}
+                    </Typography>
+
+                    {activeBook.author && (
+                        <Typography
+                            noWrap
+                            sx={{
+                                fontSize: '0.66rem',
+                                fontWeight: 600,
+                                color: 'var(--color-text-muted)',
+                                lineHeight: 1.1,
+                                maxWidth: '100%',
+                            }}
+                        >
+                            {activeBook.author}
+                        </Typography>
+                    )}
+
+                    <Box sx={{ mt: 0.2 }}>
+                        <PagePill
+                            currentPage={activeBook.currentPage || 0}
+                            totalPages={activeBook.totalPages}
+                            compact
+                            onAdvance={() => onAdvanceBookPage(activeBook.id)}
+                        />
+                    </Box>
+                </Box>
+
+                <VerticalReadingDots count={readingBooks.length} activeIdx={activeIdx} />
+            </Box>
+        );
+    }
+
+    // 2. STRIP (wide 1-row — book name + author on left, tappable page pill + vertical flick dots on right)
     if (isSingleRow) {
         return (
             <Box
-                onClick={onOpenModal}
+                onClick={handleCardClick}
+                onPointerDown={handleFlickDown}
+                onPointerUp={handleFlickUp}
+                onPointerCancel={handleFlickCancel}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpenModal()}
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 1.25,
+                    px: 0.75,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    touchAction: canFlick ? 'none' : 'auto',
+                }}
+            >
+                <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                    <Typography
+                        noWrap
+                        sx={{
+                            fontSize: '0.96rem',
+                            fontWeight: 800,
+                            color: 'var(--color-text)',
+                            lineHeight: 1.15,
+                        }}
+                    >
+                        {activeBook.title}
+                    </Typography>
+                    {activeBook.author && (
+                        <Typography
+                            noWrap
+                            sx={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--color-text-muted)' }}
+                        >
+                            {activeBook.author}
+                        </Typography>
+                    )}
+                </Box>
+
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                    <PagePill
+                        currentPage={activeBook.currentPage || 0}
+                        totalPages={activeBook.totalPages}
+                        onAdvance={() => onAdvanceBookPage(activeBook.id)}
+                    />
+                    <VerticalReadingDots count={readingBooks.length} activeIdx={activeIdx} />
+                </Box>
+            </Box>
+        );
+    }
+
+    // 3. BAR & TALL (narrow multi-row — active book + author + tappable page pill + vertical flick)
+    if (isNarrow) {
+        const isTall = height >= 260;
+        const nextShelfBook = otherReadingBooks[0] || wantBooks[0] || null;
+
+        return (
+            <Box
+                onClick={handleCardClick}
+                onPointerDown={handleFlickDown}
+                onPointerUp={handleFlickUp}
+                onPointerCancel={handleFlickCancel}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpenModal()}
@@ -69,205 +353,346 @@ function BooknookBody({
                     height: '100%',
                     display: 'flex',
                     flexDirection: 'column',
-                    justifyContent: 'center',
-                    gap: 0.75,
+                    justifyContent: 'space-between',
+                    gap: 1,
+                    p: 0.5,
                     cursor: 'pointer',
                     userSelect: 'none',
-                    px: 0.5,
+                    touchAction: canFlick ? 'none' : 'auto',
                 }}
             >
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    <Box sx={{ minWidth: 0 }}>
-                        <Typography noWrap sx={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--color-text)' }}>
-                            {activeBook.title}
-                        </Typography>
-                        <Typography noWrap sx={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                            p. {activeBook.currentPage || 0} / {activeBook.totalPages}
-                        </Typography>
-                    </Box>
+                <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 0.5 }}>
                     <Typography
                         sx={{
-                            fontSize: '0.72rem',
+                            fontSize: '0.68rem',
                             fontWeight: 800,
+                            letterSpacing: '0.09em',
+                            textTransform: 'uppercase',
                             color: 'var(--color-primary)',
-                            px: 1,
-                            py: 0.25,
-                            borderRadius: 'var(--rad-pill)',
-                            background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
-                            flexShrink: 0,
                         }}
                     >
-                        {percent}%
+                        Reading
                     </Typography>
+                    <VerticalReadingDots count={readingBooks.length} activeIdx={activeIdx} />
                 </Box>
-                <Box
-                    sx={{
-                        width: '100%',
-                        height: 6,
-                        borderRadius: 'var(--rad-pill)',
-                        background: 'color-mix(in srgb, var(--glass-ink) 12%, transparent)',
-                        overflow: 'hidden',
-                    }}
-                >
-                    <Box
+
+                <Box sx={{ my: 'auto', minWidth: 0 }}>
+                    <Typography
                         sx={{
-                            width: `${percent}%`,
-                            height: '100%',
-                            borderRadius: 'var(--rad-pill)',
-                            background: 'var(--color-primary)',
-                            transition: 'width 0.35s ease',
+                            fontSize: isTall ? '1.08rem' : '0.98rem',
+                            fontWeight: 800,
+                            color: 'var(--color-text)',
+                            lineHeight: 1.2,
+                            display: '-webkit-box',
+                            WebkitLineClamp: isTall ? 3 : 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
                         }}
+                    >
+                        {activeBook.title}
+                    </Typography>
+                    {activeBook.author && (
+                        <Typography
+                            noWrap
+                            sx={{
+                                fontSize: '0.73rem',
+                                fontWeight: 600,
+                                color: 'var(--color-text-muted)',
+                                mt: 0.35,
+                            }}
+                        >
+                            {activeBook.author}
+                        </Typography>
+                    )}
+                </Box>
+
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                    <PagePill
+                        currentPage={activeBook.currentPage || 0}
+                        totalPages={activeBook.totalPages}
+                        onAdvance={() => onAdvanceBookPage(activeBook.id)}
                     />
+
+                    {isTall && nextShelfBook && (
+                        <Box
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (nextShelfBook.status === 'reading') {
+                                    onSelectReadingBook(nextShelfBook.id);
+                                } else {
+                                    onStartReading(nextShelfBook.id);
+                                }
+                            }}
+                            sx={{
+                                px: 1,
+                                py: 0.6,
+                                borderRadius: 'var(--rad-sm, 10px)',
+                                background: 'color-mix(in srgb, var(--glass-ink) 5%, transparent)',
+                                minWidth: 0,
+                            }}
+                        >
+                            <Typography
+                                sx={{
+                                    fontSize: '0.6rem',
+                                    fontWeight: 800,
+                                    letterSpacing: '0.07em',
+                                    textTransform: 'uppercase',
+                                    color: 'var(--color-text-muted)',
+                                }}
+                            >
+                                {nextShelfBook.status === 'reading' ? 'Also Reading' : 'Want To'}
+                            </Typography>
+                            <Typography
+                                noWrap
+                                sx={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--color-text)' }}
+                            >
+                                {nextShelfBook.title}
+                            </Typography>
+                        </Box>
+                    )}
                 </Box>
             </Box>
         );
     }
 
+    // 4. WIDE & BOARD (2-column: active book + page pill on left, billu-scroll shelf on right)
+    const shelfEntries = [
+        ...otherReadingBooks.map((b) => ({ ...b, section: 'reading' })),
+        ...wantBooks.map((b) => ({ ...b, section: 'want' })),
+    ];
+
     return (
         <Box
+            onClick={handleCardClick}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpenModal()}
             sx={{
                 width: '100%',
                 height: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 1,
-                px: 0.5,
-                py: 0.25,
+                display: 'grid',
+                gridTemplateColumns: isBoard
+                    ? 'minmax(150px, 0.95fr) minmax(0, 1.15fr)'
+                    : 'minmax(135px, 0.95fr) minmax(0, 1.05fr)',
+                gap: isBoard ? 2 : 1.5,
+                p: isBoard ? 1 : 0.65,
+                alignItems: 'stretch',
+                cursor: 'pointer',
+                userSelect: 'none',
             }}
         >
+            {/* Left Active Book Pillar */}
             <Box
-                onClick={onOpenModal}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpenModal()}
                 sx={{
                     display: 'flex',
-                    alignItems: 'flex-start',
+                    flexDirection: 'column',
                     justifyContent: 'space-between',
-                    gap: 1,
-                    cursor: 'pointer',
-                    userSelect: 'none',
+                    p: isBoard ? 1.5 : 1.15,
+                    borderRadius: 'var(--rad-md, 14px)',
+                    background: 'color-mix(in srgb, var(--glass-ink) 4%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--glass-ink) 8%, transparent)',
+                    minWidth: 0,
                 }}
             >
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography noWrap sx={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.2 }}>
+                <Typography
+                    sx={{
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.09em',
+                        textTransform: 'uppercase',
+                        color: 'var(--color-primary)',
+                    }}
+                >
+                    Reading
+                </Typography>
+
+                <Box sx={{ my: 'auto', py: 0.75, minWidth: 0 }}>
+                    <Typography
+                        sx={{
+                            fontSize: isBoard ? '1.18rem' : '1.02rem',
+                            fontWeight: 800,
+                            color: 'var(--color-text)',
+                            lineHeight: 1.2,
+                            display: '-webkit-box',
+                            WebkitLineClamp: isBoard ? 3 : 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                        }}
+                    >
                         {activeBook.title}
                     </Typography>
-                    {!isCompact && activeBook.author && (
-                        <Typography noWrap sx={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', mt: 0.2 }}>
+                    {activeBook.author && (
+                        <Typography
+                            noWrap
+                            sx={{
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                                color: 'var(--color-text-muted)',
+                                mt: 0.35,
+                            }}
+                        >
                             {activeBook.author}
                         </Typography>
                     )}
                 </Box>
+
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.75 }}>
+                    <PagePill
+                        currentPage={activeBook.currentPage || 0}
+                        totalPages={activeBook.totalPages}
+                        onAdvance={() => onAdvanceBookPage(activeBook.id)}
+                    />
+                </Box>
+            </Box>
+
+            {/* Right Scrollable Shelf (.billu-scroll: fade + custom scrollbar + dead space) */}
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minWidth: 0,
+                    minHeight: 0,
+                    py: 0.25,
+                }}
+            >
                 <Typography
                     sx={{
-                        fontSize: '0.74rem',
+                        fontSize: '0.68rem',
                         fontWeight: 800,
-                        color: 'var(--color-primary)',
-                        px: 1.05,
-                        py: 0.25,
-                        borderRadius: 'var(--rad-pill)',
-                        background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
-                        fontVariantNumeric: 'tabular-nums',
+                        letterSpacing: '0.08em',
+                        textTransform: 'uppercase',
+                        color: 'var(--color-text-muted)',
+                        mb: 0.85,
                         flexShrink: 0,
                     }}
                 >
-                    {percent}%
+                    On Your Shelf
                 </Typography>
-            </Box>
 
-            <Box
-                onClick={onOpenModal}
-                sx={{
-                    width: '100%',
-                    height: 7,
-                    borderRadius: 'var(--rad-pill)',
-                    background: 'color-mix(in srgb, var(--glass-ink) 12%, transparent)',
-                    overflow: 'hidden',
-                    cursor: 'pointer',
-                }}
-            >
-                <Box
-                    sx={{
-                        width: `${percent}%`,
-                        height: '100%',
-                        borderRadius: 'var(--rad-pill)',
-                        background: 'linear-gradient(90deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 55%, var(--color-text) 45%))',
-                        transition: 'width 0.35s ease',
-                    }}
-                />
-            </Box>
-
-            <Box
-                onClick={(e) => e.stopPropagation()}
-                sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.75 }}
-            >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.55 }}>
-                    <Typography sx={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>
-                        p.
-                    </Typography>
+                {shelfEntries.length > 0 ? (
                     <Box
-                        component="input"
-                        type="search"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        autoComplete="off"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        enterKeyHint="done"
-                        data-lpignore="true"
-                        data-1p-ignore="true"
-                        data-form-type="other"
-                        value={displayedPageVal}
-                        aria-label="Current page number"
-                        onFocus={onFocusPage}
-                        onChange={(e) => onChangePage(e.target.value)}
-                        onBlur={onBlurPage}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') e.currentTarget.blur();
-                        }}
+                        className="billu-scroll"
+                        onPointerDown={(e) => e.stopPropagation()}
                         sx={{
-                            width: '54px',
-                            px: 0.75,
-                            py: 0.3,
-                            borderRadius: '10px',
-                            border: '1px solid var(--color-glass-border)',
-                            background: 'color-mix(in srgb, var(--color-bg) 52%, transparent)',
-                            color: 'var(--color-text)',
-                            fontFamily: 'inherit',
-                            fontSize: '0.8rem',
-                            fontWeight: 700,
-                            textAlign: 'center',
-                            fontVariantNumeric: 'tabular-nums',
-                            outline: 'none',
-                            '&:focus': { borderColor: 'var(--color-primary)' },
+                            flex: 1,
+                            minHeight: 0,
+                            touchAction: 'pan-y',
+                            pr: 0.35,
                         }}
-                    />
-                    <Typography sx={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-                        /{activeBook.totalPages}
-                    </Typography>
-                </Box>
-                {!isCompact && (
-                    <PillButton variant="neutral" size="sm" onClick={onOpenModal}>
-                        Shelf
-                    </PillButton>
+                    >
+                        <Stack spacing={0.6} sx={{ minWidth: 0 }}>
+                            {shelfEntries.map((book) => {
+                                const isReading = book.section === 'reading';
+                                return (
+                                    <Box
+                                        key={book.id}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (isReading) onSelectReadingBook(book.id);
+                                            else onStartReading(book.id);
+                                        }}
+                                        sx={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: 0.75,
+                                            px: 1.05,
+                                            py: 0.65,
+                                            borderRadius: 'var(--rad-sm, 10px)',
+                                            background: 'color-mix(in srgb, var(--glass-ink) 5%, transparent)',
+                                            border: '1px solid color-mix(in srgb, var(--glass-ink) 8%, transparent)',
+                                            minWidth: 0,
+                                        }}
+                                    >
+                                        <Box sx={{ minWidth: 0 }}>
+                                            <Typography
+                                                noWrap
+                                                sx={{
+                                                    fontSize: '0.78rem',
+                                                    fontWeight: 700,
+                                                    color: 'var(--color-text)',
+                                                }}
+                                            >
+                                                {book.title}
+                                            </Typography>
+                                            <Typography
+                                                noWrap
+                                                sx={{
+                                                    fontSize: '0.66rem',
+                                                    fontWeight: 600,
+                                                    color: isReading
+                                                        ? 'var(--color-primary)'
+                                                        : 'var(--color-text-muted)',
+                                                }}
+                                            >
+                                                {isReading
+                                                    ? `Reading · p. ${book.currentPage || 0}/${book.totalPages}`
+                                                    : 'Want To'}
+                                            </Typography>
+                                        </Box>
+                                    </Box>
+                                );
+                            })}
+                        </Stack>
+                    </Box>
+                ) : (
+                    <Box
+                        sx={{
+                            flex: 1,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            textAlign: 'center',
+                            borderRadius: 'var(--rad-md, 14px)',
+                            border: '1px dashed color-mix(in srgb, var(--glass-ink) 12%, transparent)',
+                            px: 1.5,
+                        }}
+                    >
+                        <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)' }}>
+                            Shelf is quiet
+                        </Typography>
+                        <Typography
+                            sx={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', mt: 0.25 }}
+                        >
+                            Tap to add more books
+                        </Typography>
+                    </Box>
                 )}
             </Box>
         </Box>
     );
 }
 
+const inlineFieldSx = {
+    background: 'transparent',
+    border: 'none',
+    borderBottom: '1px solid color-mix(in srgb, var(--color-primary) 70%, transparent)',
+    outline: 'none',
+    color: 'var(--color-text)',
+    fontFamily: 'inherit',
+    py: 0.2,
+};
+
 export default function BooknookWidget() {
     const { uid } = useContext(UserDataContext);
     const [data, setData] = useState(DEFAULT_DATA);
-    const [pageInput, setPageInput] = useState('');
-    const [isEditingPage, setIsEditingPage] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [shelfTab, setShelfTab] = useState('reading');
+
+    // Add-new book form
     const [draftTitle, setDraftTitle] = useState('');
     const [draftAuthor, setDraftAuthor] = useState('');
     const [draftPages, setDraftPages] = useState('');
+
+    // Inline row edit state (shared EditableListRow pattern)
+    const [editingBookId, setEditingBookId] = useState(null);
+    const [editTitle, setEditTitle] = useState('');
+    const [editAuthor, setEditAuthor] = useState('');
+    const [editCurrentPage, setEditCurrentPage] = useState('');
+    const [editTotalPages, setEditTotalPages] = useState('');
+
     const [toast, setToast] = useState('');
 
     useEffect(() => {
@@ -307,22 +732,44 @@ export default function BooknookWidget() {
         return readingBooks.find((b) => b.id === data.activeBookId) || readingBooks[0];
     }, [readingBooks, data.activeBookId]);
 
-    const commitPageNumber = useCallback(
-        (rawVal) => {
-            if (!activeBook) return;
-            const parsed = Math.max(0, Math.min(activeBook.totalPages || 9999, Number(rawVal) || 0));
-            const nextBooks = data.books.map((b) =>
-                b.id === activeBook.id ? { ...b, currentPage: parsed } : b
-            );
+    const handleAdvanceBookPage = useCallback(
+        (bookId) => {
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                navigator.vibrate(8);
+            }
+            const nextBooks = data.books.map((b) => {
+                if (b.id !== bookId) return b;
+                const maxPages = b.totalPages || 9999;
+                const nextPage = Math.min(maxPages, (b.currentPage || 0) + 1);
+                return { ...b, currentPage: nextPage };
+            });
             persist({ ...data, books: nextBooks });
         },
-        [activeBook, data, persist]
+        [data, persist]
     );
+
+    const handleCycleReadingBook = useCallback(
+        (dir) => {
+            if (readingBooks.length <= 1) return;
+            const idx = readingBooks.findIndex((b) => b.id === activeBook?.id);
+            const nextIdx = ((idx === -1 ? 0 : idx) + dir + readingBooks.length) % readingBooks.length;
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                navigator.vibrate(8);
+            }
+            persist({ ...data, activeBookId: readingBooks[nextIdx].id });
+        },
+        [readingBooks, activeBook, data, persist]
+    );
+
+    const handleCloseModal = () => {
+        setEditingBookId(null);
+        setIsModalOpen(false);
+    };
 
     const handleAddBook = () => {
         const title = draftTitle.trim();
-        const totalPages = Math.max(1, Number(draftPages) || 200);
         if (!title) return;
+        const totalPages = Math.max(1, Number(draftPages) || 200);
         const newBook = {
             id: `book-${Date.now()}`,
             title,
@@ -337,7 +784,31 @@ export default function BooknookWidget() {
         setDraftTitle('');
         setDraftAuthor('');
         setDraftPages('');
-        showToast(shelfTab === 'reading' ? 'Book started' : 'Added to Want to Read');
+        showToast(shelfTab === 'reading' ? 'Book started' : 'Added to Want To');
+    };
+
+    const handleCommitEditBook = (bookId) => {
+        const cleaned = editTitle.trim();
+        if (!cleaned) {
+            setEditingBookId(null);
+            return;
+        }
+        const totalPages = Math.max(1, Number(editTotalPages) || 200);
+        const currentPage = Math.max(0, Math.min(totalPages, Number(editCurrentPage) || 0));
+        const nextBooks = data.books.map((b) =>
+            b.id === bookId
+                ? {
+                      ...b,
+                      title: cleaned,
+                      author: editAuthor.trim(),
+                      totalPages,
+                      currentPage,
+                  }
+                : b
+        );
+        persist({ ...data, books: nextBooks });
+        setEditingBookId(null);
+        showToast('Book updated');
     };
 
     const handleStartReading = (bookId) => {
@@ -348,50 +819,48 @@ export default function BooknookWidget() {
         setShelfTab('reading');
     };
 
-    const handleDeleteBook = (bookId) => {
-        const nextBooks = data.books.filter((b) => b.id !== bookId);
+    const handleDeleteEditingBook = () => {
+        if (!editingBookId) return;
+        const nextBooks = data.books.filter((b) => b.id !== editingBookId);
         const nextActive =
-            data.activeBookId === bookId
+            data.activeBookId === editingBookId
                 ? (nextBooks.find((b) => b.status === 'reading')?.id ?? null)
                 : data.activeBookId;
         persist({ books: nextBooks, activeBookId: nextActive });
+        setEditingBookId(null);
+        showToast('Book removed');
     };
-
-    const percent =
-        activeBook && activeBook.totalPages > 0
-            ? Math.min(100, Math.round(((activeBook.currentPage || 0) / activeBook.totalPages) * 100))
-            : 0;
-
-    const displayedPageVal = isEditingPage ? pageInput : String(activeBook?.currentPage ?? 0);
 
     return (
         <>
-            <WidgetBase toastMessage={toast} minRenderWidth={125} minRenderHeight={64}>
+            <WidgetBase toastMessage={toast}>
                 <BooknookBody
                     activeBook={activeBook}
-                    percent={percent}
-                    displayedPageVal={displayedPageVal}
-                    onFocusPage={() => {
-                        setIsEditingPage(true);
-                        setPageInput(String(activeBook?.currentPage ?? 0));
-                    }}
-                    onChangePage={setPageInput}
-                    onBlurPage={() => {
-                        setIsEditingPage(false);
-                        commitPageNumber(pageInput);
-                    }}
+                    readingBooks={readingBooks}
+                    wantBooks={wantBooks}
+                    onAdvanceBookPage={handleAdvanceBookPage}
+                    onSelectReadingBook={(id) => persist({ ...data, activeBookId: id })}
+                    onCycleReadingBook={handleCycleReadingBook}
+                    onStartReading={handleStartReading}
                     onOpenModal={() => setIsModalOpen(true)}
                 />
             </WidgetBase>
 
             <SystemModal
                 isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
+                onClose={handleCloseModal}
                 title="Booknook"
-                subtitle="Manage your Reading and Want to Read shelves"
-                onConfirm={draftTitle.trim() ? handleAddBook : () => setIsModalOpen(false)}
+                subtitle="Tap the page pill to advance +1 page · Flick up or down on compact cards to switch books"
+                onConfirm={draftTitle.trim() ? handleAddBook : handleCloseModal}
                 confirmText={draftTitle.trim() ? 'Add Book' : 'Done'}
                 cancelText="Close"
+                customLeftAction={
+                    editingBookId ? (
+                        <PillButton variant="danger" size="sm" onClick={handleDeleteEditingBook}>
+                            Delete
+                        </PillButton>
+                    ) : null
+                }
             >
                 <Stack spacing={2}>
                     <Box sx={{ display: 'flex', gap: 1 }}>
@@ -399,7 +868,10 @@ export default function BooknookWidget() {
                             variant={shelfTab === 'reading' ? 'tint' : 'neutral'}
                             size="md"
                             fullWidth
-                            onClick={() => setShelfTab('reading')}
+                            onClick={() => {
+                                setEditingBookId(null);
+                                setShelfTab('reading');
+                            }}
                         >
                             Reading ({readingBooks.length})
                         </PillButton>
@@ -407,9 +879,12 @@ export default function BooknookWidget() {
                             variant={shelfTab === 'want' ? 'tint' : 'neutral'}
                             size="md"
                             fullWidth
-                            onClick={() => setShelfTab('want')}
+                            onClick={() => {
+                                setEditingBookId(null);
+                                setShelfTab('want');
+                            }}
                         >
-                            Want ({wantBooks.length})
+                            Want To ({wantBooks.length})
                         </PillButton>
                     </Box>
 
@@ -433,7 +908,7 @@ export default function BooknookWidget() {
                                     style={{ textAlign: 'left' }}
                                 />
                             </Box>
-                            <Box sx={{ width: '92px', flexShrink: 0 }}>
+                            <Box sx={{ width: '88px', flexShrink: 0 }}>
                                 <GlassInput
                                     name="billu-book-pages"
                                     type="number"
@@ -449,50 +924,138 @@ export default function BooknookWidget() {
                     <Stack spacing={0.85}>
                         {(shelfTab === 'reading' ? readingBooks : wantBooks).map((book) => {
                             const isActive = book.id === activeBook?.id;
+                            const isEditing = editingBookId === book.id;
                             return (
-                                <Box
+                                <EditableListRow
                                     key={book.id}
-                                    onClick={() =>
+                                    isActive={isActive}
+                                    isEditing={isEditing}
+                                    title={book.title}
+                                    subtitle={
+                                        `${book.author ? `${book.author} · ` : ''}` +
+                                        (shelfTab === 'reading'
+                                            ? `p. ${book.currentPage || 0}/${book.totalPages}`
+                                            : `${book.totalPages} pages · Tap to start`)
+                                    }
+                                    onSelect={() =>
                                         shelfTab === 'reading'
                                             ? persist({ ...data, activeBookId: book.id })
                                             : handleStartReading(book.id)
                                     }
-                                    sx={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 1,
-                                        px: 1.4,
-                                        py: 1,
-                                        borderRadius: 'var(--rad-inner, 14px)',
-                                        cursor: 'pointer',
-                                        background: isActive
-                                            ? 'color-mix(in srgb, var(--color-primary) 16%, transparent)'
-                                            : 'color-mix(in srgb, var(--glass-ink) 6%, transparent)',
+                                    onStartEdit={() => {
+                                        setEditingBookId(book.id);
+                                        setEditTitle(book.title);
+                                        setEditAuthor(book.author || '');
+                                        setEditCurrentPage(String(book.currentPage ?? 0));
+                                        setEditTotalPages(String(book.totalPages ?? 200));
                                     }}
-                                >
-                                    <Box sx={{ minWidth: 0 }}>
-                                        <Typography noWrap sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--color-text)' }}>
-                                            {book.title}
-                                        </Typography>
-                                        <Typography noWrap sx={{ fontSize: '0.73rem', color: 'var(--color-text-muted)' }}>
-                                            {book.author ? `${book.author} · ` : ''}
-                                            {shelfTab === 'reading'
-                                                ? `p. ${book.currentPage || 0}/${book.totalPages}`
-                                                : `${book.totalPages} pages · Tap to start`}
-                                        </Typography>
-                                    </Box>
-                                    <PillButton
-                                        variant="danger"
-                                        size="sm"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleDeleteBook(book.id);
-                                        }}
-                                    >
-                                        Remove
-                                    </PillButton>
-                                </Box>
+                                    onSaveEdit={() => handleCommitEditBook(book.id)}
+                                    renderEditContent={() => (
+                                        <Stack spacing={0.65}>
+                                            <Box
+                                                component="input"
+                                                type="search"
+                                                autoComplete="off"
+                                                autoCorrect="off"
+                                                spellCheck={false}
+                                                enterKeyHint="done"
+                                                data-lpignore="true"
+                                                data-1p-ignore="true"
+                                                data-form-type="other"
+                                                value={editTitle}
+                                                maxLength={80}
+                                                onChange={(e) => setEditTitle(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    e.stopPropagation();
+                                                    if (e.key === 'Enter') {
+                                                        handleCommitEditBook(book.id);
+                                                    } else if (e.key === 'Escape') {
+                                                        setEditingBookId(null);
+                                                    }
+                                                }}
+                                                sx={{
+                                                    ...inlineFieldSx,
+                                                    width: '100%',
+                                                    fontSize: '0.86rem',
+                                                    fontWeight: 700,
+                                                }}
+                                            />
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                                                <Box
+                                                    component="input"
+                                                    type="search"
+                                                    autoComplete="off"
+                                                    autoCorrect="off"
+                                                    spellCheck={false}
+                                                    enterKeyHint="done"
+                                                    data-lpignore="true"
+                                                    data-1p-ignore="true"
+                                                    data-form-type="other"
+                                                    placeholder="Author"
+                                                    value={editAuthor}
+                                                    maxLength={60}
+                                                    onChange={(e) => setEditAuthor(e.target.value)}
+                                                    sx={{
+                                                        ...inlineFieldSx,
+                                                        flex: 1,
+                                                        minWidth: 0,
+                                                        fontSize: '0.74rem',
+                                                        fontWeight: 600,
+                                                        color: 'var(--color-text-muted)',
+                                                    }}
+                                                />
+                                                {shelfTab === 'reading' && (
+                                                    <Box
+                                                        component="input"
+                                                        type="search"
+                                                        inputMode="numeric"
+                                                        autoComplete="off"
+                                                        data-lpignore="true"
+                                                        data-1p-ignore="true"
+                                                        placeholder="p."
+                                                        value={editCurrentPage}
+                                                        onChange={(e) =>
+                                                            setEditCurrentPage(
+                                                                e.target.value.replace(/[^0-9]/g, '')
+                                                            )
+                                                        }
+                                                        sx={{
+                                                            ...inlineFieldSx,
+                                                            width: '44px',
+                                                            fontSize: '0.74rem',
+                                                            fontWeight: 700,
+                                                            textAlign: 'center',
+                                                            fontVariantNumeric: 'tabular-nums',
+                                                        }}
+                                                    />
+                                                )}
+                                                <Box
+                                                    component="input"
+                                                    type="search"
+                                                    inputMode="numeric"
+                                                    autoComplete="off"
+                                                    data-lpignore="true"
+                                                    data-1p-ignore="true"
+                                                    placeholder="Total"
+                                                    value={editTotalPages}
+                                                    onChange={(e) =>
+                                                        setEditTotalPages(
+                                                            e.target.value.replace(/[^0-9]/g, '')
+                                                        )
+                                                    }
+                                                    sx={{
+                                                        ...inlineFieldSx,
+                                                        width: '48px',
+                                                        fontSize: '0.74rem',
+                                                        fontWeight: 700,
+                                                        textAlign: 'center',
+                                                        fontVariantNumeric: 'tabular-nums',
+                                                    }}
+                                                />
+                                            </Box>
+                                        </Stack>
+                                    )}
+                                />
                             );
                         })}
                     </Stack>

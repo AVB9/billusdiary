@@ -135,20 +135,63 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
         navTouchStartY.current = null;
     };
 
+    // Global Alt+1..5 keyboard shortcut for instant tab switching (ignored while typing in inputs)
+    useEffect(() => {
+        if (!tabs.length) return undefined;
+        const handleGlobalShortcut = (e) => {
+            if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            const tag = document.activeElement?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) {
+                return;
+            }
+            const idx = Number(e.key) - 1;
+            if (Number.isInteger(idx) && idx >= 0 && idx < tabs.length) {
+                e.preventDefault();
+                onTabChange(idx);
+            }
+        };
+        window.addEventListener('keydown', handleGlobalShortcut);
+        return () => window.removeEventListener('keydown', handleGlobalShortcut);
+    }, [tabs.length, onTabChange]);
+
+    const handleTabKeyDown = (e, idx) => {
+        if (!tabs.length) return;
+        let nextIdx = null;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabs.length - 1;
+
+        if (nextIdx !== null) {
+            e.preventDefault();
+            onTabChange(nextIdx);
+            const btns = navRef.current?.querySelectorAll('[role="tab"]');
+            btns?.[nextIdx]?.focus();
+        }
+    };
+
     return (
         <nav
             ref={navRef}
             className={`bottom-pill-nav ${!effectiveVisible ? 'nav-hidden' : ''}`}
             id="bottomNav"
+            role="tablist"
+            aria-label="Primary navigation"
             onTouchStart={handleNavTouchStart}
             onTouchEnd={handleNavTouchEnd}
         >
             {tabs.map((tab, idx) => (
                 <button
                     key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeIndex === idx}
+                    aria-label={tab.title}
+                    tabIndex={activeIndex === idx ? 0 : -1}
                     className={`bottom-pill-btn ${activeIndex === idx ? 'active' : ''}`}
-                    title={tab.title}
+                    title={`${tab.title} (Alt+${idx + 1})`}
                     onClick={() => onTabChange(idx)}
+                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
                     {tab.icon}
                 </button>

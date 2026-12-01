@@ -1,5 +1,5 @@
 // src/components/modals/SystemModal.jsx
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
 import Divider from '@mui/material/Divider';
@@ -36,14 +36,18 @@ export default function SystemModal({
     customLeftAction = null,
 }) {
     const isMobile = useMediaQuery('(max-width: 767px)');
+    const titleId = useId();
+    const subtitleId = useId();
     const historyGuardActiveRef = useRef(false);
     const modalIdRef = useRef(null);
     const onCloseRef = useRef(onClose);
+    const onConfirmRef = useRef(onConfirm);
     const scrollRef = useRef(null);
     const touchStartYRef = useRef(0);
 
     useEffect(() => {
         onCloseRef.current = onClose;
+        onConfirmRef.current = onConfirm;
     });
 
     // Lock background viewport scroll while bottom sheet / modal is open
@@ -57,6 +61,19 @@ export default function SystemModal({
             document.body.style.overflow = prevOverflow;
             document.documentElement.style.overflow = prevHtmlOverflow;
         };
+    }, [isOpen]);
+
+    // Cmd/Ctrl + Enter confirms the open modal cleanly from anywhere inside it
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const handleKeyDown = (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && onConfirmRef.current) {
+                e.preventDefault();
+                onConfirmRef.current();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen]);
 
     // System / browser Back button closes the open sheet or modal cleanly
@@ -101,7 +118,6 @@ export default function SystemModal({
         if (!el || el.scrollHeight <= el.clientHeight) return;
         const currentY = e.touches?.[0]?.clientY ?? 0;
         const pullingDown = currentY > touchStartYRef.current;
-        // Allow SwipeableDrawer pull-to-dismiss ONLY when already at the very top and pulling down
         if (!(pullingDown && el.scrollTop <= 0)) {
             e.stopPropagation();
         }
@@ -149,6 +165,7 @@ export default function SystemModal({
             <Box sx={{ textAlign: 'center', mb: 2, flexShrink: 0 }}>
                 {title && (
                     <Typography
+                        id={titleId}
                         variant="h6"
                         sx={{
                             fontWeight: 700,
@@ -162,6 +179,7 @@ export default function SystemModal({
                 )}
                 {subtitle && (
                     <Typography
+                        id={subtitleId}
                         variant="body2"
                         sx={{ color: 'var(--color-text-muted)', mt: 0.4, fontSize: '0.84rem' }}
                     >
@@ -172,7 +190,7 @@ export default function SystemModal({
 
             <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 1.5, flexShrink: 0 }} />
 
-            {/* 2. SCROLLABLE BODY (Global 3-rule scroll: custom bar + crisp linear fade + dead space) */}
+            {/* 2. SCROLLABLE BODY (Global .billu-scroll + 2px safe gutter so focus rings never clip) */}
             <Box
                 ref={scrollRef}
                 className="billu-scroll"
@@ -184,6 +202,7 @@ export default function SystemModal({
                     minHeight: 0,
                     flex: '1 1 auto',
                     boxSizing: 'border-box',
+                    px: '2px',
                     mb: 1.5,
                     touchAction: 'pan-y',
                     overscrollBehavior: 'contain',
@@ -198,11 +217,12 @@ export default function SystemModal({
             {/* 3. ACTION PAIR */}
             <Stack
                 direction="row"
+                spacing={1.5}
                 sx={{ justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}
             >
-                <Box>{customLeftAction}</Box>
+                <Box sx={{ flexShrink: 0 }}>{customLeftAction}</Box>
 
-                <Box sx={{ ml: 'auto' }}>
+                <Box sx={{ ml: 'auto', minWidth: 0 }}>
                     <ActionPair
                         onCancel={onClose}
                         onConfirm={onConfirm}
@@ -256,6 +276,8 @@ export default function SystemModal({
         <Dialog
             open={isOpen}
             onClose={onClose}
+            aria-labelledby={title ? titleId : undefined}
+            aria-describedby={subtitle ? subtitleId : undefined}
             slotProps={{
                 backdrop: { sx: desktopBackdropSx },
                 paper: {

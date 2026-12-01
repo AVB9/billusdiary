@@ -111,8 +111,8 @@ export const WIDGET_DICTIONARY = {
         name: 'Booknook',
         category: 'Core',
         component: withTelemetry(BooknookWidget, 'booknook'),
-        oDW: 4, oDH: 2, minDW: 4, minDH: 2,
-        oMW: 12, oMH: 2, minMW: 6, minMH: 2,
+        oDW: 4, oDH: 2, minDW: 2, minDH: 1,
+        oMW: 12, oMH: 2, minMW: 5, minMH: 1,
     },
     'meoartist': {
         name: 'Meoartist',

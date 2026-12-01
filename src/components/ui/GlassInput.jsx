@@ -1,7 +1,12 @@
 // src/components/ui/GlassInput.jsx
 import { NO_AUTOFILL_INPUT_PROPS, NO_AUTOFILL_NUMERIC_PROPS } from '@/utils/inputProps';
 
+/**
+ * Canonical Billu's Diary text/numeric input (44px standard height, crisp inset focus ring,
+ * zero Chrome Android autofill icon strip).
+ */
 export default function GlassInput({
+    className = '',
     style,
     type = 'search',
     enterKeyHint = 'done',
@@ -23,21 +28,8 @@ export default function GlassInput({
             pattern={pattern ?? baseProps.pattern}
             enterKeyHint={enterKeyHint}
             {...props}
-            style={{
-                padding: '12px 14px',
-                borderRadius: 'var(--rad-inner, 14px)',
-                border: '1px solid var(--color-glass-border)',
-                background: 'var(--color-glass-bg)',
-                color: 'var(--color-text)',
-                fontFamily: 'inherit',
-                fontSize: '0.94rem',
-                outline: 'none',
-                textAlign: 'center',
-                fontWeight: 700,
-                width: '100%',
-                boxSizing: 'border-box',
-                ...style,
-            }}
+            className={`billu-glass-input ${className}`.trim()}
+            style={style}
         />
     );
 }
