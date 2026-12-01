@@ -52,7 +52,7 @@ export default function ScratchpadWidget() {
                 } finally {
                     isTypingRef.current = false;
                 }
-            }, 450);
+            }, 1000);
         },
         [uid]
     );

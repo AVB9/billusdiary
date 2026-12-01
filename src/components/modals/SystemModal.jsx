@@ -9,10 +9,14 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { ActionPair } from '@ui/Button';
 
-const backdropSx = {
+const mobileBackdropSx = {
     backgroundColor: 'rgba(0, 0, 0, 0.58)',
-    backdropFilter: 'blur(10px)',
-    WebkitBackdropFilter: 'blur(10px)',
+};
+
+const desktopBackdropSx = {
+    backgroundColor: 'rgba(0, 0, 0, 0.56)',
+    backdropFilter: 'blur(8px)',
+    WebkitBackdropFilter: 'blur(8px)',
 };
 
 const iOS =
@@ -35,6 +39,8 @@ export default function SystemModal({
     const historyGuardActiveRef = useRef(false);
     const modalIdRef = useRef(null);
     const onCloseRef = useRef(onClose);
+    const scrollRef = useRef(null);
+    const touchStartYRef = useRef(0);
 
     useEffect(() => {
         onCloseRef.current = onClose;
@@ -54,7 +60,6 @@ export default function SystemModal({
     }, [isOpen]);
 
     // System / browser Back button closes the open sheet or modal cleanly
-    // Tagged with a unique modalId so swapping between modals never triggers a stale popstate close.
     useEffect(() => {
         if (!isOpen) {
             if (historyGuardActiveRef.current) {
@@ -86,6 +91,22 @@ export default function SystemModal({
         return () => window.removeEventListener('popstate', handlePopState);
     }, [isOpen]);
 
+    // Prevent SwipeableDrawer from hijacking vertical scroll inside the modal body
+    const handleScrollTouchStart = (e) => {
+        touchStartYRef.current = e.touches?.[0]?.clientY ?? 0;
+    };
+
+    const handleScrollTouchMove = (e) => {
+        const el = scrollRef.current;
+        if (!el || el.scrollHeight <= el.clientHeight) return;
+        const currentY = e.touches?.[0]?.clientY ?? 0;
+        const pullingDown = currentY > touchStartYRef.current;
+        // Allow SwipeableDrawer pull-to-dismiss ONLY when already at the very top and pulling down
+        if (!(pullingDown && el.scrollTop <= 0)) {
+            e.stopPropagation();
+        }
+    };
+
     const content = (
         <Box
             sx={{
@@ -94,9 +115,9 @@ export default function SystemModal({
                 flexDirection: 'column',
                 width: '100%',
                 maxWidth: '100%',
+                maxHeight: isMobile ? '88dvh' : '82vh',
                 boxSizing: 'border-box',
-                overflowX: 'hidden',
-                touchAction: isMobile ? 'pan-y' : 'auto',
+                overflow: 'hidden',
             }}
         >
             {/* Mobile Bottom Sheet Grabber Handle */}
@@ -108,6 +129,7 @@ export default function SystemModal({
                         mb: '10px',
                         display: 'flex',
                         justifyContent: 'center',
+                        flexShrink: 0,
                         touchAction: 'none',
                     }}
                 >
@@ -124,7 +146,7 @@ export default function SystemModal({
             )}
 
             {/* 1. TITLE & SUBTITLE */}
-            <Box sx={{ textAlign: 'center', mb: 2 }}>
+            <Box sx={{ textAlign: 'center', mb: 2, flexShrink: 0 }}>
                 {title && (
                     <Typography
                         variant="h6"
@@ -148,26 +170,36 @@ export default function SystemModal({
                 )}
             </Box>
 
-            <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 2.5 }} />
+            <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 1.5, flexShrink: 0 }} />
 
-            {/* 2. MODAL CONTENT (Global 3-rule scroll: custom bar + edge fade + dead space) */}
+            {/* 2. SCROLLABLE BODY (Global 3-rule scroll: custom bar + crisp linear fade + dead space) */}
             <Box
+                ref={scrollRef}
                 className="billu-scroll"
+                onTouchStart={isMobile ? handleScrollTouchStart : undefined}
+                onTouchMove={isMobile ? handleScrollTouchMove : undefined}
                 sx={{
                     width: '100%',
                     minWidth: 0,
+                    minHeight: 0,
+                    flex: '1 1 auto',
                     boxSizing: 'border-box',
-                    mb: 2,
-                    maxHeight: '58vh',
+                    mb: 1.5,
+                    touchAction: 'pan-y',
+                    overscrollBehavior: 'contain',
+                    WebkitOverflowScrolling: 'touch',
                 }}
             >
                 {children}
             </Box>
 
-            <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 2 }} />
+            <Divider sx={{ borderColor: 'var(--color-glass-border)', mb: 2, flexShrink: 0 }} />
 
             {/* 3. ACTION PAIR */}
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <Stack
+                direction="row"
+                sx={{ justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}
+            >
                 <Box>{customLeftAction}</Box>
 
                 <Box sx={{ ml: 'auto' }}>
@@ -197,10 +229,10 @@ export default function SystemModal({
                 transitionDuration={{ enter: 260, exit: 200 }}
                 ModalProps={{ keepMounted: false }}
                 slotProps={{
-                    backdrop: { sx: backdropSx },
+                    backdrop: { sx: mobileBackdropSx },
                     paper: {
                         sx: {
-                            background: 'color-mix(in srgb, var(--color-surface) 94%, transparent)',
+                            background: 'color-mix(in srgb, var(--color-surface) 96%, transparent)',
                             backdropFilter: 'var(--blur-heavy)',
                             WebkitBackdropFilter: 'var(--blur-heavy)',
                             borderTop: '1px solid var(--color-glass-white)',
@@ -209,9 +241,8 @@ export default function SystemModal({
                             borderRadius: '26px 26px 0 0',
                             boxShadow: '0 -10px 40px rgba(0, 0, 0, 0.55)',
                             backgroundImage: 'none',
-                            maxHeight: '88vh',
+                            maxHeight: '88dvh',
                             overflow: 'hidden',
-                            touchAction: 'none',
                         },
                     },
                 }}
@@ -226,18 +257,20 @@ export default function SystemModal({
             open={isOpen}
             onClose={onClose}
             slotProps={{
-                backdrop: { sx: backdropSx },
+                backdrop: { sx: desktopBackdropSx },
                 paper: {
                     sx: {
                         width: '90vw',
                         maxWidth: '400px',
-                        background: 'color-mix(in srgb, var(--color-surface) 92%, transparent)',
+                        maxHeight: '82vh',
+                        background: 'color-mix(in srgb, var(--color-surface) 94%, transparent)',
                         backdropFilter: 'var(--blur-heavy)',
                         WebkitBackdropFilter: 'var(--blur-heavy)',
                         border: '1px solid var(--color-glass-border)',
                         borderRadius: 'var(--rad-lg)',
                         boxShadow: 'var(--shadow-lg)',
                         backgroundImage: 'none',
+                        overflow: 'hidden',
                         m: 2,
                     },
                 },

@@ -58,12 +58,12 @@ export default function FloatingBouquet({ width = 112, height = 112, style }) {
                 let animId = 0;
                 let isInView = true;
                 let isTabVisible = !document.hidden;
-                const clock = new THREE.Clock();
+                const startTime = performance.now();
 
                 const shouldRun = () => isInView && isTabVisible && !disposed;
 
                 const renderFrame = () => {
-                    const t = clock.getElapsedTime();
+                    const t = (performance.now() - startTime) * 0.001;
                     pivot.position.y = 0.04 + Math.sin(t * 1.15) * 0.055;
                     pivot.rotation.z = Math.sin(t * 0.85 + 0.4) * 0.05;
                     pivot.rotation.y = Math.sin(t * 0.65) * 0.08;
@@ -87,7 +87,6 @@ export default function FloatingBouquet({ width = 112, height = 112, style }) {
                 const syncLoop = () => {
                     if (shouldRun()) {
                         if (!animId) {
-                            clock.getDelta();
                             renderFrame(); // synchronous paint eliminates blank tab-switch flash
                             animate();
                         }

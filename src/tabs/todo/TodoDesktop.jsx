@@ -1,7 +1,6 @@
 // src/tabs/todo/TodoDesktop.jsx
 import { useRef, useState } from 'react';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
@@ -45,15 +44,7 @@ const styles = {
         letterSpacing: '0.9px',
         color: 'var(--color-text)',
     },
-    countChip: {
-        height: '22px',
-        fontSize: '0.72rem',
-        fontWeight: 800,
-        backgroundColor: 'var(--color-glass-bg)',
-        border: '1px solid var(--color-glass-border)',
-        color: 'var(--color-text-muted)',
-        borderRadius: 'var(--rad-pill)',
-    },
+
     columnBody: {
         minHeight: '320px',
         p: '14px',
@@ -264,19 +255,7 @@ export default function TodoDesktop({
                         }}
                     >
                         <Box sx={styles.columnHeader}>
-                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                <Box
-                                    component="span"
-                                    sx={{
-                                        width: '9px',
-                                        height: '9px',
-                                        borderRadius: 'var(--rad-circle)',
-                                        backgroundColor: col.dotColor,
-                                    }}
-                                />
-                                <Typography sx={styles.columnTitle}>{col.label}</Typography>
-                            </Stack>
-                            <Chip size="small" label={colTasks.length} sx={styles.countChip} />
+                            <Typography sx={styles.columnTitle}>{col.label}</Typography>
                         </Box>
 
                         <Divider sx={{ borderColor: 'var(--color-glass-border)' }} />

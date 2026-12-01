@@ -1,5 +1,5 @@
 // src/tabs/settings/AccountControlSheet.jsx
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -8,11 +8,7 @@ import SystemModal from '@modals/SystemModal';
 import { PillButton } from '@ui/Button';
 import { useToast } from '@ui/Toast';
 import { auth } from '@services/firebase';
-import { subscribeToWidgetDoc } from '@services/widgetdb';
-import { getCurrentDeviceInfo, registerCurrentDevice } from '@/utils/deviceInfo';
 import { getTodayKey } from '@/utils/dates';
-
-const DEVICES_KEY = 'devices';
 
 export default function AccountControlSheet({
     isOpen,
@@ -25,29 +21,9 @@ export default function AccountControlSheet({
     isAuthBusy,
 }) {
     const { showToast } = useToast();
-    const [devices, setDevices] = useState([]);
     const [confirmWipe, setConfirmWipe] = useState(false);
 
     const currentUser = auth.currentUser;
-    const currentDevice = getCurrentDeviceInfo();
-
-    // Subscribe to deviceId-keyed Firestore map so all signed-in devices appear in real time
-    useEffect(() => {
-        if (!isOpen) return undefined;
-        if (uid) registerCurrentDevice(uid);
-
-        const unsub = subscribeToWidgetDoc(uid, DEVICES_KEY, { devicesMap: {} }, (data) => {
-            const mapObj = data?.devicesMap && typeof data.devicesMap === 'object' ? data.devicesMap : {};
-            const all = Object.values(mapObj).filter((d) => d && d.id);
-            if (!all.some((d) => d.id === currentDevice.id)) {
-                all.unshift(currentDevice);
-            }
-            all.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
-            setDevices(all.slice(0, 8));
-        });
-        return () => unsub?.();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOpen, uid]);
 
     const handleDownloadData = () => {
         try {
@@ -66,12 +42,11 @@ export default function AccountControlSheet({
                 exportedAt: new Date().toISOString(),
                 app: "Billu's Diary",
                 account: {
-                    displayName: displayName || 'Billu User',
+                    displayName: displayName || 'Feral Billu',
                     email: currentUser?.email || null,
                     isGuest,
                     uid: uid || null,
                 },
-                devices,
                 data: localDump,
             };
             const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -129,7 +104,7 @@ export default function AccountControlSheet({
                 onClose();
             }}
             title="Account & Data"
-            subtitle="Manage your session, devices, and personal data"
+            subtitle="Manage your account and data"
             confirmText="Done"
             cancelText="Close"
         >
@@ -164,7 +139,7 @@ export default function AccountControlSheet({
                                 noWrap
                                 sx={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--color-text)' }}
                             >
-                                {displayName || 'Billu User'}
+                                {displayName || 'Feral Billu'}
                             </Typography>
                             <Typography
                                 noWrap
@@ -195,76 +170,6 @@ export default function AccountControlSheet({
                         </PillButton>
                     )}
                 </Box>
-
-                {/* Connected Devices */}
-                <Stack spacing={0.85}>
-                    <Typography
-                        sx={{
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            letterSpacing: '0.06em',
-                            textTransform: 'uppercase',
-                            color: 'var(--color-text-muted)',
-                            pl: 0.5,
-                        }}
-                    >
-                        Connected Devices ({devices.length})
-                    </Typography>
-                    {devices.map((dev) => {
-                        const isThis = dev.id === currentDevice.id;
-                        return (
-                            <Box
-                                key={dev.id}
-                                sx={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    gap: 1,
-                                    px: 1.5,
-                                    py: 1.1,
-                                    borderRadius: 'var(--rad-inner, 14px)',
-                                    background: 'color-mix(in srgb, var(--glass-ink) 6%, transparent)',
-                                }}
-                            >
-                                <Box sx={{ minWidth: 0 }}>
-                                    <Typography
-                                        noWrap
-                                        sx={{
-                                            fontSize: '0.84rem',
-                                            fontWeight: 700,
-                                            color: 'var(--color-text)',
-                                        }}
-                                    >
-                                        {dev.label}
-                                        {dev.isPwa ? ' · App' : ''}
-                                    </Typography>
-                                    <Typography
-                                        sx={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}
-                                    >
-                                        {isThis ? 'Active now' : 'Signed in'}
-                                    </Typography>
-                                </Box>
-                                {isThis && (
-                                    <Typography
-                                        sx={{
-                                            fontSize: '0.7rem',
-                                            fontWeight: 700,
-                                            color: 'var(--color-primary)',
-                                            px: 1,
-                                            py: 0.3,
-                                            borderRadius: 'var(--rad-pill)',
-                                            background:
-                                                'color-mix(in srgb, var(--color-primary) 16%, transparent)',
-                                            flexShrink: 0,
-                                        }}
-                                    >
-                                        This Device
-                                    </Typography>
-                                )}
-                            </Box>
-                        );
-                    })}
-                </Stack>
 
                 {/* Data Controls */}
                 <Stack spacing={1.1}>

@@ -159,41 +159,124 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
     const container = mountRef.current;
     if (!container) return undefined;
 
-    const meowAudio = new Audio('/audio/cat-meow.mp3');
-    meowAudio.preload = 'auto';
-    meowAudio.volume = 0.65;
+    // Web Audio API + real MP3 hybrid:
+    // Decodes /audio/cat-meow.mp3 & /audio/cat-purr.mp3 into AudioBuffers on demand so playback
+    // NEVER triggers system Now Playing controls, and crossfades the 10s purr seamlessly!
+    let audioCtx = null;
+    let meowBuffer = null;
+    let purrBuffer = null;
+    let purrActive = false;
+    let purrTimer = null;
+    const activePurrNodes = new Set();
 
-    const purrAudio = new Audio('/audio/cat-purr.mp3');
-    purrAudio.preload = 'auto';
-    purrAudio.loop = true;
-    purrAudio.volume = 0.45;
+    const getAudioCtx = () => {
+      if (typeof window === 'undefined') return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    };
 
-    const playMeow = () => {
+    const loadBuffer = async (url) => {
+      const ctx = getAudioCtx();
+      if (!ctx) return null;
       try {
-        meowAudio.currentTime = 0;
-        const p = meowAudio.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('text/html')) return null;
+        const arr = await res.arrayBuffer();
+        return await ctx.decodeAudioData(arr);
       } catch {
-        // Ignore audio playback errors
+        return null;
       }
     };
 
-    const startPurr = () => {
+    const playMeow = async () => {
       try {
-        purrAudio.currentTime = 0;
-        const p = purrAudio.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        if (!meowBuffer) meowBuffer = await loadBuffer('/audio/cat-meow.mp3');
+        if (!meowBuffer || disposed) return;
+        const src = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        src.buffer = meowBuffer;
+        gain.gain.value = 0.65;
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(0);
       } catch {
-        // Ignore audio playback errors
+        // Ignore audio errors
       }
     };
 
     const stopPurr = () => {
+      purrActive = false;
+      if (purrTimer) {
+        clearTimeout(purrTimer);
+        purrTimer = null;
+      }
+      const ctx = audioCtx;
+      activePurrNodes.forEach(({ src, gain }) => {
+        try {
+          if (ctx) {
+            const now = ctx.currentTime;
+            gain.gain.cancelScheduledValues(now);
+            gain.gain.setValueAtTime(gain.gain.value, now);
+            gain.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+            src.stop(now + 0.28);
+          } else {
+            src.stop();
+          }
+        } catch {
+          // already stopped
+        }
+      });
+      activePurrNodes.clear();
+    };
+
+    const schedulePurrCycle = (ctx, buffer, isFirst) => {
+      if (!purrActive || disposed) return;
+      const dur = buffer.duration;
+      const fadeSec = Math.min(1.6, dur * 0.22);
+      const now = ctx.currentTime;
+
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = buffer;
+
+      const targetVol = 0.45;
+      const fadeIn = isFirst ? 0.45 : fadeSec;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(targetVol, now + fadeIn);
+      if (dur > fadeIn + fadeSec) {
+        gain.gain.setValueAtTime(targetVol, now + dur - fadeSec);
+        gain.gain.linearRampToValueAtTime(0.0001, now + dur);
+      }
+
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      const entry = { src, gain };
+      activePurrNodes.add(entry);
+      src.onended = () => activePurrNodes.delete(entry);
+      src.start(now);
+
+      const nextInMs = Math.max(400, Math.round((dur - fadeSec) * 1000));
+      purrTimer = setTimeout(() => schedulePurrCycle(ctx, buffer, false), nextInMs);
+    };
+
+    const startPurr = async () => {
       try {
-        purrAudio.pause();
-        purrAudio.currentTime = 0;
+        stopPurr();
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        purrActive = true;
+        if (!purrBuffer) purrBuffer = await loadBuffer('/audio/cat-purr.mp3');
+        if (!purrBuffer || !purrActive || disposed) return;
+        schedulePurrCycle(ctx, purrBuffer, true);
       } catch {
-        // Ignore
+        // Ignore audio errors
       }
     };
 
@@ -228,8 +311,8 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 2));
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !compact;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.domElement.style.outline = 'none';
@@ -241,7 +324,7 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
 
     const keyLight = new THREE.DirectionalLight(0xffddb8, 1.38);
     keyLight.position.set(3.2, 4.8, 3.0);
-    keyLight.castShadow = true;
+    keyLight.castShadow = !compact;
     const shadowSize = compact ? 512 : 1024;
     keyLight.shadow.mapSize.width = shadowSize;
     keyLight.shadow.mapSize.height = shadowSize;
@@ -714,7 +797,8 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
     let animId = 0;
     let isInView = true;
     let isTabVisible = !document.hidden;
-    const clock = new THREE.Clock();
+    const startTime = performance.now();
+    let lastFrameTime = startTime;
 
     const shouldRun = () => isInView && isTabVisible && !disposed;
 
@@ -724,8 +808,10 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
         return;
       }
       animId = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const t = clock.getElapsedTime();
+      const now = performance.now();
+      const dt = Math.min((now - lastFrameTime) * 0.001, 0.05);
+      lastFrameTime = now;
+      const t = (now - startTime) * 0.001;
       const st = stateRef.current;
 
       const smoothFast = 1 - Math.exp(-7.5 * dt);
@@ -890,7 +976,7 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
       const syncLoop = () => {
         if (shouldRun()) {
           if (!animId) {
-            clock.getDelta();
+            lastFrameTime = performance.now();
             renderer.render(scene, camera); // synchronous paint eliminates blank tab-switch flash
             animate();
           }
@@ -964,7 +1050,7 @@ export default function SleepingCatCanvas({ compact = false, showBouquet = true,
     return () => {
       disposed = true;
       stopPurr();
-      meowAudio.pause();
+      if (audioCtx) audioCtx.close().catch(() => {});
       if (cleanupScene) cleanupScene();
     };
   }, [compact, showBouquet]);

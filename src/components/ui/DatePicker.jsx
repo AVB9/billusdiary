@@ -424,8 +424,9 @@ export default function DatePicker({ value, onChange, disableFuture = false }) {
                     open={open}
                     anchorEl={anchorEl}
                     onClose={() => setOpen(false)}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                    transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                    marginThreshold={16}
+                    anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+                    transformOrigin={{ vertical: 'top', horizontal: 'center' }}
                     slotProps={{
                         paper: {
                             sx: {

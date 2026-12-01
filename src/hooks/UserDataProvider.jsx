@@ -12,7 +12,6 @@ import {
     subscribeToUserProfile,
 } from '@services/userdb';
 import { UserDataContext } from '@/hooks/userDataContext';
-import { registerCurrentDevice } from '@/utils/deviceInfo';
 
 const INITIAL_PROFILE = {
     ...DEFAULT_USER_PROFILE,
@@ -47,12 +46,18 @@ export default function UserDataProvider({ uid, children }) {
 
     useEffect(() => {
         if (!uid) return undefined;
-        registerCurrentDevice(uid);
 
         const unsubscribeProfile = subscribeToUserProfile(
             uid,
             (nextProfile) => {
                 setProfileState({ uid, data: nextProfile, error: null });
+                try {
+                    if (nextProfile?.displayName) {
+                        localStorage.setItem('userDisplayName', nextProfile.displayName);
+                    }
+                } catch {
+                    // ignore storage errors
+                }
             },
             (error) => {
                 setProfileState((prev) => ({ ...prev, uid, error }));

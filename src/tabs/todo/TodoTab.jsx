@@ -591,7 +591,7 @@ export default function TodoTab({ uid = null, isActive = true }) {
                                       ref={inputRef}
                                       name="billu-task-composer"
                                       maxLength={240}
-                                      placeholder="Padhai Wadhai"
+                                      placeholder="padhai wadhai...."
                                       enterKeyHint="send"
                                       value={newTaskText}
                                       onFocus={() => {
@@ -605,6 +605,11 @@ export default function TodoTab({ uid = null, isActive = true }) {
                                               e.preventDefault();
                                               handleAddTask();
                                           }
+                                      }}
+                                      sx={{
+                                          '&::placeholder': {
+                                              fontStyle: 'italic',
+                                          },
                                       }}
                                       style={{
                                           textAlign: 'left',

@@ -45,7 +45,7 @@ export default function Greetings() {
         profile.displayName ||
         auth.currentUser?.displayName ||
         localStorage.getItem('userDisplayName') ||
-        'avb';
+        'Feral Billu';
 
     const greeting = HOME_ASSETS.greetings(savedName)[greetingIndex];
 

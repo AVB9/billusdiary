@@ -7,7 +7,7 @@ import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { SET_NAV_VISIBLE_EVENT } from '@layout/BottomNav';
+import { NAV_VISIBILITY_EVENT, SET_NAV_VISIBLE_EVENT } from '@layout/BottomNav';
 import SystemModal from '@modals/SystemModal';
 import { SUBJECT_COLOR_PALETTE } from '@services/userdb';
 import { PrimaryButton } from '@ui/Button';
@@ -47,7 +47,8 @@ export default function JournalTab({ uid = null, isActive = true }) {
     const [currentDate, setCurrentDate] = useState(() => new Date());
     const [isFocused, setIsFocused] = useState(false);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
-    const [isMoodCollapsed, setIsMoodCollapsed] = useState(false);
+    const [isMoodCollapsed, setIsMoodCollapsed] = useState(true);
+    const [isNavVisible, setIsNavVisible] = useState(true);
     const [editPillsModal, setEditPillsModal] = useState(null); // { label, color }
 
     // Short-lived local typing buffer (cleared automatically once remote/local sync catches up)
@@ -142,10 +143,10 @@ export default function JournalTab({ uid = null, isActive = true }) {
             moods: nextMoods,
         };
         clearTimeout(syncTimerRef.current);
-        // Fast 180ms debounce gives near-instant live sync across all logged-in devices
+        // 1200ms debounce prevents excessive Firestore writes while typing (flushes immediately on blur/date change)
         syncTimerRef.current = setTimeout(() => {
             flushPendingSync();
-        }, 180);
+        }, 1200);
     };
 
     useEffect(() => {
@@ -160,6 +161,17 @@ export default function JournalTab({ uid = null, isActive = true }) {
                 );
             }
         };
+    }, []);
+
+    // Track live BottomNav visibility so the floating mood dock shifts down identically to Todo's float
+    useEffect(() => {
+        const onNavVisibility = (e) => {
+            if (typeof e.detail?.isVisible === 'boolean') {
+                setIsNavVisible(e.detail.isVisible);
+            }
+        };
+        window.addEventListener(NAV_VISIBILITY_EVENT, onNavVisibility);
+        return () => window.removeEventListener(NAV_VISIBILITY_EVENT, onNavVisibility);
     }, []);
 
     // Hide BottomNav ONLY while the mobile soft keyboard is actually open
@@ -466,11 +478,10 @@ export default function JournalTab({ uid = null, isActive = true }) {
     );
     const selectedMoodPills = pills.filter((p) => activeMoods.includes(p.id));
 
-    const collapsedMoodFloat = (
+    const floatingMoodDock = (
         isActive &&
         !loading &&
         !hideMoodBox &&
-        isMoodCollapsed &&
         typeof document !== 'undefined'
     )
         ? createPortal(
@@ -478,125 +489,225 @@ export default function JournalTab({ uid = null, isActive = true }) {
                   data-no-date-swipe="true"
                   sx={{
                       position: 'fixed',
-                      bottom: isDesktop
-                          ? '102px'
-                          : 'calc(88px + env(safe-area-inset-bottom, 0px))',
+                      bottom: isNavVisible
+                          ? isDesktop
+                              ? '102px'
+                              : 'calc(88px + env(safe-area-inset-bottom, 0px))'
+                          : 'calc(14px + env(safe-area-inset-bottom, 0px))',
                       left: '50%',
                       transform: 'translateX(-50%)',
                       zIndex: 1005,
-                      maxWidth: 'calc(100vw - 32px)',
+                      width: isMoodCollapsed ? 'auto' : 'min(calc(100vw - 28px), 520px)',
+                      maxWidth: 'calc(100vw - 28px)',
+                      transition: 'bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                   }}
               >
-                  <Box
-                      component="button"
-                      type="button"
-                      aria-label="Expand mood pills"
-                      onClick={() => setIsMoodCollapsed(false)}
-                      sx={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '10px',
-                          pl: '16px',
-                          pr: '7px',
-                          py: '6px',
-                          borderRadius: 'var(--rad-pill)',
-                          background:
-                              'color-mix(in srgb, var(--color-surface) 88%, transparent)',
-                          backdropFilter: 'var(--shielded-blur-nav)',
-                          WebkitBackdropFilter: 'var(--shielded-blur-nav)',
-                          border: '1px solid var(--color-glass-border)',
-                          borderTop: '1px solid var(--color-glass-white)',
-                          boxShadow: 'var(--shadow-lg)',
-                          color: 'var(--color-text)',
-                          fontFamily: 'inherit',
-                          cursor: 'pointer',
-                          transition:
-                              'transform 0.2s var(--ease-spring), background-color 0.2s ease',
-                          '&:active': { transform: 'scale(0.96)' },
-                      }}
-                  >
-                      {selectedMoodPills.length > 0 ? (
-                          <Box
-                              sx={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '6px',
-                                  minWidth: 0,
-                              }}
-                          >
-                              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                  {selectedMoodPills.slice(0, 3).map((m) => (
-                                      <Box
-                                          key={m.id}
-                                          sx={{
-                                              width: 8,
-                                              height: 8,
-                                              borderRadius: '50%',
-                                              backgroundColor: m.color,
-                                              flexShrink: 0,
-                                          }}
-                                      />
-                                  ))}
-                              </Box>
-                              <Typography
-                                  noWrap
-                                  sx={{
-                                      fontSize: '0.82rem',
-                                      fontWeight: 700,
-                                      color: 'var(--color-text)',
-                                      maxWidth: '180px',
-                                  }}
-                              >
-                                  {selectedMoodPills
-                                      .slice(0, 2)
-                                      .map((m) => m.label)
-                                      .join(', ')}
-                                  {selectedMoodPills.length > 2
-                                      ? ` +${selectedMoodPills.length - 2}`
-                                      : ''}
-                              </Typography>
-                          </Box>
-                      ) : (
+                  {isMoodCollapsed ? (
+                      <Box
+                          component="button"
+                          type="button"
+                          aria-label="Expand mood pills"
+                          onClick={() => setIsMoodCollapsed(false)}
+                          sx={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '10px',
+                              pl: '16px',
+                              pr: '7px',
+                              py: '6px',
+                              borderRadius: 'var(--rad-pill)',
+                              background:
+                                  'color-mix(in srgb, var(--color-surface) 88%, transparent)',
+                              backdropFilter: 'var(--shielded-blur-nav)',
+                              WebkitBackdropFilter: 'var(--shielded-blur-nav)',
+                              border: '1px solid var(--color-glass-border)',
+                              borderTop: '1px solid var(--color-glass-white)',
+                              boxShadow: 'var(--shadow-lg)',
+                              color: 'var(--color-text)',
+                              fontFamily: 'inherit',
+                              cursor: 'pointer',
+                              transition:
+                                  'transform 0.2s var(--ease-spring), background-color 0.2s ease',
+                              '&:active': { transform: 'scale(0.96)' },
+                          }}
+                      >
                           <Typography
                               noWrap
                               sx={{
                                   fontSize: '0.82rem',
-                                  fontWeight: 600,
-                                  color: 'var(--color-text-muted)',
+                                  fontWeight: selectedMoodPills.length > 0 ? 700 : 600,
+                                  color:
+                                      selectedMoodPills.length > 0
+                                          ? 'var(--color-text)'
+                                          : 'var(--color-text-muted)',
+                                  maxWidth: '210px',
                               }}
                           >
-                              How was Billu’s day?
+                              {selectedMoodPills.length > 0
+                                  ? `${selectedMoodPills
+                                        .slice(0, 2)
+                                        .map((m) => m.label)
+                                        .join(', ')}${
+                                        selectedMoodPills.length > 2
+                                            ? ` +${selectedMoodPills.length - 2}`
+                                            : ''
+                                    }`
+                                  : 'How was Billu’s day?'}
                           </Typography>
-                      )}
 
-                      <Box
+                          <Box
+                              sx={{
+                                  width: '28px',
+                                  height: '28px',
+                                  borderRadius: '50%',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  background:
+                                      'color-mix(in srgb, var(--color-primary) 18%, transparent)',
+                                  color: 'var(--color-primary)',
+                                  flexShrink: 0,
+                              }}
+                          >
+                              <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                              >
+                                  <polyline points="18 15 12 9 6 15" />
+                              </svg>
+                          </Box>
+                      </Box>
+                  ) : (
+                      <GlassPanel
                           sx={{
-                              width: '28px',
-                              height: '28px',
-                              borderRadius: '50%',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
+                              flex: '0 0 auto',
+                              height: 'auto',
+                              p: '12px 14px 14px',
+                              borderRadius: 'var(--rad-outer, 20px)',
                               background:
-                                  'color-mix(in srgb, var(--color-primary) 18%, transparent)',
-                              color: 'var(--color-primary)',
-                              flexShrink: 0,
+                                  'color-mix(in srgb, var(--color-surface) 90%, transparent)',
+                              border: '1px solid var(--color-glass-border)',
+                              borderTop: '1px solid var(--color-glass-white)',
+                              boxShadow: 'var(--shadow-lg)',
+                              gap: '10px',
+                              position: 'relative',
                           }}
                       >
-                          <svg
-                              width="14"
-                              height="14"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.4"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
+                          <Box
+                              sx={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  position: 'relative',
+                                  minHeight: '26px',
+                              }}
                           >
-                              <polyline points="18 15 12 9 6 15" />
-                          </svg>
-                      </Box>
-                  </Box>
+                              <Typography
+                                  sx={{
+                                      fontSize: '0.74rem',
+                                      fontWeight: 800,
+                                      textTransform: 'uppercase',
+                                      letterSpacing: '0.9px',
+                                      color: 'var(--color-text-muted)',
+                                      textAlign: 'center',
+                                      px: '32px',
+                                  }}
+                              >
+                                  How was Billu’s day today?
+                              </Typography>
+
+                              <Box
+                                  component="button"
+                                  type="button"
+                                  aria-label="Collapse mood pills"
+                                  onClick={() => setIsMoodCollapsed(true)}
+                                  sx={{
+                                      position: 'absolute',
+                                      right: 0,
+                                      top: '50%',
+                                      transform: 'translateY(-50%)',
+                                      width: '26px',
+                                      height: '26px',
+                                      borderRadius: '50%',
+                                      border: 'none',
+                                      background:
+                                          'color-mix(in srgb, var(--glass-ink) 10%, transparent)',
+                                      color: 'var(--color-text-muted)',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      cursor: 'pointer',
+                                      p: 0,
+                                      transition:
+                                          'background-color 0.2s var(--ease-spring), color 0.2s ease, transform 0.16s var(--ease-spring)',
+                                      '&:active': {
+                                          transform: 'translateY(-50%) scale(0.9)',
+                                      },
+                                      '@media (hover: hover) and (pointer: fine)': {
+                                          '&:hover': {
+                                              background:
+                                                  'color-mix(in srgb, var(--glass-ink) 16%, transparent)',
+                                              color: 'var(--color-text)',
+                                          },
+                                      },
+                                  }}
+                              >
+                                  <svg
+                                      width="14"
+                                      height="14"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2.4"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                  >
+                                      <polyline points="6 9 12 15 18 9" />
+                                  </svg>
+                              </Box>
+                          </Box>
+
+                          <Box
+                              sx={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  justifyContent: 'center',
+                                  alignItems: 'center',
+                                  gap: '8px',
+                                  width: '100%',
+                              }}
+                          >
+                              {pills.map((p) => (
+                                  <Pill
+                                      key={p.id}
+                                      label={p.label}
+                                      isActive={activeMoods.includes(p.id)}
+                                      customColor={p.color}
+                                      preserveFocus
+                                      onClick={() => handleToggleMood(p.id)}
+                                  />
+                              ))}
+
+                              <Pill
+                                  label="Edit"
+                                  isDashed
+                                  customColor="var(--color-primary)"
+                                  onClick={() =>
+                                      setEditPillsModal({
+                                          label: '',
+                                          color: SUBJECT_COLOR_PALETTE[0],
+                                      })
+                                  }
+                              />
+                          </Box>
+                      </GlassPanel>
+                  )}
               </Box>,
               document.body
           )
@@ -609,9 +720,7 @@ export default function JournalTab({ uid = null, isActive = true }) {
             sx={{
                 px: { xs: '20px', sm: '28px' },
                 pt: 'calc(88px + env(safe-area-inset-top, 0px))',
-                pb: isMoodCollapsed
-                    ? 'calc(168px + var(--safe-bottom))'
-                    : 'calc(115px + var(--safe-bottom))',
+                pb: 'calc(185px + var(--safe-bottom))',
                 minHeight: '100dvh',
                 boxSizing: 'border-box',
                 display: 'flex',
@@ -623,182 +732,57 @@ export default function JournalTab({ uid = null, isActive = true }) {
         >
             {fixedTopHeader}
             {bottomBlurMask}
-            {collapsedMoodFloat}
+            {floatingMoodDock}
 
             {loading ? (
                 <JournalSkeleton />
             ) : (
-                <>
-                    {/* 1. FREE, BORDERLESS AUTO-EXPANDING JOURNAL CANVAS (natural reading font) */}
-                    <Box sx={{ flex: 1, minHeight: isDesktop ? '180px' : '150px' }}>
-                        <Box
-                            ref={textareaRef}
-                            component="textarea"
-                            rows={1}
-                            name="billu-journal-entry"
-                            autoComplete="off"
-                            autoCorrect="on"
-                            data-lpignore="true"
-                            data-1p-ignore="true"
-                            data-form-type="other"
-                            placeholder="What are you meowndering today?"
-                            value={activeContent}
-                            onFocus={() => setIsFocused(true)}
-                            onBlur={() => {
-                                setIsFocused(false);
-                                flushPendingSync();
-                            }}
-                            onChange={handleContentChange}
-                            sx={{
-                                width: '100%',
-                                minHeight: isDesktop ? '180px' : '150px',
-                                background: 'transparent',
-                                border: 'none',
-                                outline: 'none',
-                                resize: 'none',
-                                overflow: 'hidden',
-                                color: 'var(--color-text)',
-                                caretColor: 'var(--color-primary)',
-                                fontFamily:
-                                    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif',
-                                fontSize: { xs: '1.05rem', sm: '1.1rem' },
-                                fontWeight: 400,
-                                lineHeight: 1.75,
-                                letterSpacing: '0.01em',
-                                p: 0,
-                                m: 0,
-                                '&::placeholder': {
-                                    color: 'var(--color-text-muted)',
-                                    fontStyle: 'italic',
-                                    opacity: 0.65,
-                                },
-                            }}
-                        />
-                    </Box>
-
-                    {/* 2. COMPACT SMOKED-GLASS MOOD PILLS BOX (Zero dead space + corner collapse button) */}
-                    {!hideMoodBox && !isMoodCollapsed && (
-                        <GlassPanel
-                            data-no-date-swipe="true"
-                            sx={{
-                                flex: '0 0 auto',
-                                height: 'auto',
-                                p: '12px 14px 14px',
-                                borderRadius: 'var(--rad-outer, 20px)',
-                                gap: '10px',
-                                position: 'relative',
-                            }}
-                        >
-                            <Box
-                                sx={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    position: 'relative',
-                                    minHeight: '26px',
-                                }}
-                            >
-                                <Typography
-                                    sx={{
-                                        fontSize: '0.74rem',
-                                        fontWeight: 800,
-                                        textTransform: 'uppercase',
-                                        letterSpacing: '0.9px',
-                                        color: 'var(--color-text-muted)',
-                                        textAlign: 'center',
-                                        px: '32px',
-                                    }}
-                                >
-                                    How was Billu’s day today?
-                                </Typography>
-
-                                <Box
-                                    component="button"
-                                    type="button"
-                                    aria-label="Collapse mood pills"
-                                    onClick={() => setIsMoodCollapsed(true)}
-                                    sx={{
-                                        position: 'absolute',
-                                        right: 0,
-                                        top: '50%',
-                                        transform: 'translateY(-50%)',
-                                        width: '26px',
-                                        height: '26px',
-                                        borderRadius: '50%',
-                                        border: 'none',
-                                        background:
-                                            'color-mix(in srgb, var(--glass-ink) 10%, transparent)',
-                                        color: 'var(--color-text-muted)',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        cursor: 'pointer',
-                                        p: 0,
-                                        transition:
-                                            'background-color 0.2s var(--ease-spring), color 0.2s ease, transform 0.16s var(--ease-spring)',
-                                        '&:active': {
-                                            transform: 'translateY(-50%) scale(0.9)',
-                                        },
-                                        '@media (hover: hover) and (pointer: fine)': {
-                                            '&:hover': {
-                                                background:
-                                                    'color-mix(in srgb, var(--glass-ink) 16%, transparent)',
-                                                color: 'var(--color-text)',
-                                            },
-                                        },
-                                    }}
-                                >
-                                    <svg
-                                        width="14"
-                                        height="14"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2.4"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                    >
-                                        <polyline points="6 9 12 15 18 9" />
-                                    </svg>
-                                </Box>
-                            </Box>
-
-                            <Box
-                                sx={{
-                                    display: 'flex',
-                                    flexWrap: 'wrap',
-                                    justifyContent: 'center',
-                                    alignItems: 'center',
-                                    gap: '8px',
-                                    width: '100%',
-                                }}
-                            >
-                                {pills.map((p) => (
-                                    <Pill
-                                        key={p.id}
-                                        label={p.label}
-                                        isActive={activeMoods.includes(p.id)}
-                                        customColor={p.color}
-                                        preserveFocus
-                                        onClick={() => handleToggleMood(p.id)}
-                                    />
-                                ))}
-
-                                <Pill
-                                    label="Edit"
-                                    isDashed
-                                    customColor="var(--color-primary)"
-                                    onClick={() =>
-                                        setEditPillsModal({
-                                            label: '',
-                                            color: SUBJECT_COLOR_PALETTE[0],
-                                        })
-                                    }
-                                />
-                            </Box>
-                        </GlassPanel>
-                    )}
-                </>
+                /* 1. FREE, BORDERLESS AUTO-EXPANDING JOURNAL CANVAS (natural reading font) */
+                <Box sx={{ flex: 1, minHeight: isDesktop ? '180px' : '150px' }}>
+                    <Box
+                        ref={textareaRef}
+                        component="textarea"
+                        rows={1}
+                        name="billu-journal-entry"
+                        autoComplete="off"
+                        autoCorrect="on"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        data-form-type="other"
+                        placeholder="What are you meowndering today?"
+                        value={activeContent}
+                        onFocus={() => setIsFocused(true)}
+                        onBlur={() => {
+                            setIsFocused(false);
+                            flushPendingSync();
+                        }}
+                        onChange={handleContentChange}
+                        sx={{
+                            width: '100%',
+                            minHeight: isDesktop ? '180px' : '150px',
+                            background: 'transparent',
+                            border: 'none',
+                            outline: 'none',
+                            resize: 'none',
+                            overflow: 'hidden',
+                            color: 'var(--color-text)',
+                            caretColor: 'var(--color-primary)',
+                            fontFamily:
+                                '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif',
+                            fontSize: { xs: '1.05rem', sm: '1.1rem' },
+                            fontWeight: 400,
+                            lineHeight: 1.75,
+                            letterSpacing: '0.01em',
+                            p: 0,
+                            m: 0,
+                            '&::placeholder': {
+                                color: 'var(--color-text-muted)',
+                                fontStyle: 'italic',
+                                opacity: 0.65,
+                            },
+                        }}
+                    />
+                </Box>
             )}
 
             {/* Edit Mood Pills Bottom Sheet (Add new pills + Delete existing pills) */}

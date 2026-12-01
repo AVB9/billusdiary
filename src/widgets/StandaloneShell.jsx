@@ -36,7 +36,7 @@ export default function StandaloneShell({
     const [isSigningIn, setIsSigningIn] = useState(false);
 
     const isGuest = !user || user.isAnonymous || user.isLocalGuest;
-    const displayLabel = user?.displayName || (isGuest ? 'Guest' : 'Billu');
+    const displayLabel = user?.displayName || (isGuest ? 'Feral Billu' : 'Billu');
 
     const handleSignIn = async () => {
         if (isSigningIn) return;

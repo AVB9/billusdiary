@@ -454,7 +454,7 @@ export default function SettingsTab({ uid, isActive = true }) {
                                                     color: 'var(--color-text)',
                                                 }}
                                             >
-                                                {savedDisplayName || 'Billu User'}
+                                                {savedDisplayName || 'Feral Billu'}
                                             </Typography>
                                             <Typography
                                                 component="span"
@@ -596,8 +596,8 @@ export default function SettingsTab({ uid, isActive = true }) {
 
                             <Box sx={styles.row}>
                                 <Toggle
-                                    label="Global Swipe"
-                                    description="Swipe between days in specific tabs"
+                                    label="Day Swipe"
+                                    description="Swipe between days in Journal & Todo"
                                     checked={profile.preferences.globalSwipe}
                                     onChange={(next) => handlePreferenceToggle('globalSwipe', next)}
                                 />
@@ -607,8 +607,8 @@ export default function SettingsTab({ uid, isActive = true }) {
 
                             <Box sx={styles.row}>
                                 <Toggle
-                                    label="Journal Mood Pills"
-                                    description="Show the ‘How was Billu’s day today?’ pill box"
+                                    label="Day Review"
+                                    description="Show ‘How was Billu’s day today?’ in Journal"
                                     checked={profile.preferences.journalMoodPills}
                                     onChange={(next) =>
                                         handlePreferenceToggle('journalMoodPills', next)
@@ -621,7 +621,7 @@ export default function SettingsTab({ uid, isActive = true }) {
                             <Box sx={styles.row}>
                                 <Toggle
                                     label="Developer Panel"
-                                    description="Show floating widget inspector & storage tools"
+                                    description="Widget inspector devtool"
                                     checked={Boolean(profile.preferences.devPanel)}
                                     onChange={(next) => handlePreferenceToggle('devPanel', next)}
                                 />
@@ -887,7 +887,7 @@ export default function SettingsTab({ uid, isActive = true }) {
                 }}
                 onConfirm={handleConfirmSaveThemeSheet}
                 title="Save Theme"
-                subtitle="Save your current palette or switch between your presets (wallpaper is not saved)"
+                subtitle="Save your current palette (wallpaper is not saved!)"
                 confirmText={themeNameDraft.trim() ? 'Save Preset' : 'Save Active'}
                 cancelText="Close"
             >

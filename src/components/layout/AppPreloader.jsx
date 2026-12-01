@@ -1,8 +1,7 @@
 // src/components/layout/AppPreloader.jsx
-import { useContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import BilluLogo from '@ui/BilluLogo';
-import { UserDataContext } from '@/hooks/userDataContext';
 
 export const HERO_READY_EVENT = 'BILLU_HERO_READY';
 
@@ -13,8 +12,18 @@ function getTimeGreeting() {
     return 'Good Evening';
 }
 
+function getInitialDisplayName(user) {
+    if (typeof window !== 'undefined') {
+        const cached = localStorage.getItem('userDisplayName');
+        if (cached && cached.trim()) return cached.trim();
+    }
+    if (user?.displayName && user.displayName.trim()) return user.displayName.trim();
+    return 'Feral Billu';
+}
+
 export default function AppPreloader({ isAuthLoading, user }) {
-    const { profile } = useContext(UserDataContext);
+    // Freeze the preloader greeting name on mount so it never abruptly swaps mid-animation
+    const [frozenName] = useState(() => getInitialDisplayName(user));
     const [heroReady, setHeroReady] = useState(false);
     const [minElapsed, setMinElapsed] = useState(false);
     const [forceReady, setForceReady] = useState(false);
@@ -43,13 +52,7 @@ export default function AppPreloader({ isAuthLoading, user }) {
 
     if (unmounted) return null;
 
-    const displayName =
-        profile?.displayName ||
-        user?.displayName ||
-        (typeof window !== 'undefined' ? localStorage.getItem('userDisplayName') : '') ||
-        'Billu';
-
-    const greetingText = `${getTimeGreeting()}, ${displayName}`;
+    const greetingText = `${getTimeGreeting()}, ${frozenName}`;
 
     return (
         <Box

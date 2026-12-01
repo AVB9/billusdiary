@@ -4,6 +4,7 @@ import { Routes, Route } from 'react-router-dom';
 import BottomNav from '@layout/BottomNav';
 import DevPanel from '@layout/DevPanel';
 import AppPreloader from '@layout/AppPreloader';
+import TouchPaws from '@layout/TouchPaws';
 import { AppBootSkeleton } from '@ui/Skeleton';
 import { loginAsGuest, subscribeToAuthChanges } from './services/auth';
 import UserDataProvider from '@/hooks/UserDataProvider';
@@ -11,6 +12,8 @@ import { UserDataContext } from '@/hooks/userDataContext';
 import { TAB_REGISTRY } from '@tabs/TabRegistry';
 
 const WordleStandalone = lazy(() => import('@widgets/wordle/Wordle'));
+const BillusBlog = lazy(() => import('@/blog/BillusBlog'));
+const BillusBlogPost = lazy(() => import('@/blog/BillusBlogPost'));
 
 const LOCAL_GUEST_USER = {
     uid: null,
@@ -25,24 +28,27 @@ const ConditionalDevPanel = ({ user }) => {
 };
 
 // ============================================================================
-// MAIN OS WRAPPER
+// MAIN OS WRAPPER (Lazy-mounts tabs on first visit to avoid unused Firestore listeners)
 // ============================================================================
-const MainOS = ({ activeIndex, handleTabChange, user, activeTabs }) => (
+const MainOS = ({ activeIndex, visitedIndices, handleTabChange, user, activeTabs }) => (
     <>
         <main id="app-container">
             <div style={{ width: '100%' }}>
-                {activeTabs.map((tab, idx) => (
-                    <div
-                        key={tab.id}
-                        className={activeIndex === idx ? 'billu-tab-enter' : undefined}
-                        style={{ display: activeIndex === idx ? 'block' : 'none', width: '100%' }}
-                    >
-                        {React.cloneElement(tab.component, {
-                            uid: user?.uid || null,
-                            isActive: activeIndex === idx,
-                        })}
-                    </div>
-                ))}
+                {activeTabs.map((tab, idx) => {
+                    if (!visitedIndices.has(idx)) return null;
+                    return (
+                        <div
+                            key={tab.id}
+                            className={activeIndex === idx ? 'billu-tab-enter' : undefined}
+                            style={{ display: activeIndex === idx ? 'block' : 'none', width: '100%' }}
+                        >
+                            {React.cloneElement(tab.component, {
+                                uid: user?.uid || null,
+                                isActive: activeIndex === idx,
+                            })}
+                        </div>
+                    );
+                })}
             </div>
         </main>
         <BottomNav activeIndex={activeIndex} onTabChange={handleTabChange} tabs={activeTabs} />
@@ -61,6 +67,7 @@ export default function App() {
     const startingIndex =
         navConfig.indexOf(defaultTabId) !== -1 ? navConfig.indexOf(defaultTabId) : 0;
     const [activeIndex, setActiveIndex] = useState(startingIndex);
+    const [visitedIndices, setVisitedIndices] = useState(() => new Set([startingIndex]));
 
     const scrollPositions = useRef({});
     const guestAttemptedRef = useRef(false);
@@ -104,6 +111,7 @@ export default function App() {
 
     const handleTabChange = (newIndex) => {
         scrollPositions.current[activeIndex] = window.scrollY;
+        setVisitedIndices((prev) => (prev.has(newIndex) ? prev : new Set(prev).add(newIndex)));
         setActiveIndex(newIndex);
     };
 
@@ -115,6 +123,9 @@ export default function App() {
             if (targetIdx === -1) return;
 
             scrollPositions.current[activeIndex] = window.scrollY;
+            setVisitedIndices((prev) =>
+                prev.has(targetIdx) ? prev : new Set(prev).add(targetIdx)
+            );
             setActiveIndex(targetIdx);
 
             if (sectionId) {
@@ -150,6 +161,7 @@ export default function App() {
     return (
         <UserDataProvider uid={activeUser.uid}>
             <AppPreloader isAuthLoading={isAuthLoading} user={activeUser} />
+            <TouchPaws />
             <ConditionalDevPanel user={activeUser} />
 
             <Suspense fallback={<AppBootSkeleton />}>
@@ -159,6 +171,7 @@ export default function App() {
                         element={
                             <MainOS
                                 activeIndex={activeIndex}
+                                visitedIndices={visitedIndices}
                                 handleTabChange={handleTabChange}
                                 user={activeUser}
                                 activeTabs={activeTabs}
@@ -166,6 +179,8 @@ export default function App() {
                         }
                     />
                     <Route path="/wordle" element={<WordleStandalone user={activeUser} />} />
+                    <Route path="/billusblog" element={<BillusBlog />} />
+                    <Route path="/billusblog/:slug" element={<BillusBlogPost />} />
                 </Routes>
             </Suspense>
         </UserDataProvider>

@@ -29,10 +29,11 @@ export function useJournal(uid, dateKey) {
     }));
 
     // Real-time entry subscription (Firestore persistentLocalCache + live WebSocket)
-    // Applies deterministic Last-Write-Wins (clientUpdatedAt) so latest offline/online edit wins.
+    // Applies one-shot Last-Write-Wins ONLY for genuine non-empty offline edits (never loops on empty/deleted docs).
     useEffect(() => {
         if (!dateKey) return undefined;
         let active = true;
+        let pushedOfflineOnce = false;
 
         const unsubscribe = subscribeToJournalEntry(
             uid,
@@ -42,11 +43,17 @@ export function useJournal(uid, dateKey) {
                 setStoreState((prev) => {
                     const localCached =
                         prev.key === activeKey ? prev.entry : readLocalJournalEntry(dateKey);
-                    // Last-Write-Wins: if local offline edit has a newer timestamp, keep & push it
+                    const localHasContent = Boolean(
+                        localCached.content.trim() || localCached.moods.length > 0
+                    );
                     if (
+                        uid &&
+                        !pushedOfflineOnce &&
+                        localHasContent &&
                         localCached.clientUpdatedAt > 0 &&
                         localCached.clientUpdatedAt > remoteEntry.clientUpdatedAt
                     ) {
+                        pushedOfflineOnce = true;
                         saveJournalEntry(uid, dateKey, localCached).catch(() => {});
                         return { key: activeKey, entry: localCached, synced: true, error: null };
                     }
