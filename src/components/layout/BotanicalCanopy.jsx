@@ -301,7 +301,7 @@ function FlowerRaceme({ x, length = 148, tiers = 10, scale = 0.92, flip = 1, dur
  * Pure illustrated 2D SVG Money-Plant & Accent-Flower Hero Canopy (zero spikey fronds).
  * Live-tinted with all 3 user theme colors (--color-bg, --color-primary, --color-text).
  */
-export default function BotanicalCanopy({ isDesktop = false }) {
+export default function BotanicalCanopy({ isDesktop = false, containerWidth = false }) {
     const vw = isDesktop ? 1200 : 440;
     const vh = isDesktop ? 265 : 240;
 
@@ -311,10 +311,12 @@ export default function BotanicalCanopy({ isDesktop = false }) {
             sx={{
                 position: 'absolute',
                 top: 0,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                width: '100vw',
-                height: isDesktop ? '265px' : '240px',
+                left: containerWidth ? 0 : '50%',
+                transform: containerWidth ? 'none' : 'translateX(-50%)',
+                width: containerWidth ? '100%' : '100vw',
+                height: containerWidth ? 'auto' : isDesktop ? '265px' : '240px',
+                aspectRatio: containerWidth ? `${vw} / ${vh}` : undefined,
+                maxHeight: containerWidth ? (isDesktop ? '220px' : '210px') : undefined,
                 pointerEvents: 'none',
                 zIndex: 0,
                 overflow: 'hidden',
@@ -333,7 +335,7 @@ export default function BotanicalCanopy({ isDesktop = false }) {
         >
             <svg
                 viewBox={`0 0 ${vw} ${vh}`}
-                preserveAspectRatio="xMidYMin slice"
+                preserveAspectRatio={containerWidth ? 'xMidYMin meet' : 'xMidYMin slice'}
                 width="100%"
                 height="100%"
                 style={{ display: 'block', overflow: 'visible' }}

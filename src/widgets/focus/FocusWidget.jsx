@@ -51,7 +51,7 @@ function formatFocusedDuration(totalSeconds) {
     return '0m';
 }
 
-function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeconds, onExit }) {
+function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
     const isMobile = useMediaQuery('(max-width: 767px)');
     const [backdropVisible, setBackdropVisible] = useState(false);
     const [stageVisible, setStageVisible] = useState(false);
@@ -61,7 +61,6 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
     const [mode, setMode] = useState(initialMode); // 'clock' | '25' | '50'
     const [secondsLeft, setSecondsLeft] = useState(initialMode === '50' ? 50 * 60 : 25 * 60);
     const [isRunning, setIsRunning] = useState(initialMode !== 'clock');
-    const [sessionSeconds, setSessionSeconds] = useState(0);
 
     const wakeLockRef = useRef(null);
     const unflushedSecondsRef = useRef(0);
@@ -137,7 +136,6 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
             const shouldAccumulate = mode === 'clock' || isRunning;
             if (shouldAccumulate) {
                 unflushedSecondsRef.current += 1;
-                setSessionSeconds((s) => s + 1);
                 if (unflushedSecondsRef.current >= 30) {
                     flushSession();
                 }
@@ -227,7 +225,6 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
     };
 
     const clock = formatClock(now);
-    const liveTotalFocused = totalFocusedSeconds + (sessionSeconds % 30);
     const horizontalLayout = !isMobile || isRotated;
 
     return createPortal(
@@ -266,41 +263,40 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                     alignItems: 'center',
                     justifyContent: 'center',
                     p: isRotated ? 2.5 : horizontalLayout ? 4 : 3,
+                    pb: isRotated ? 6.5 : 8,
                     boxSizing: 'border-box',
                     overflow: 'hidden',
                 }}
             >
-                {/* Botanical Canopy — animates naturally down/in and up/out, scaled cleanly in landscape */}
+                {/* Botanical Canopy — spans 100% of stage width with zero side clipping */}
                 <Box
                     sx={{
                         position: 'absolute',
-                        top: isRotated ? '-10px' : 0,
+                        top: 0,
                         left: 0,
                         right: 0,
+                        width: '100%',
                         pointerEvents: 'none',
                         zIndex: 1,
-                        transformOrigin: 'top center',
-                        opacity: foliageVisible ? (isRotated ? 0.8 : 0.9) : 0,
-                        transform: foliageVisible
-                            ? isRotated
-                                ? 'translateY(0) scale(0.72)'
-                                : 'translateY(0) scale(1)'
-                            : isRotated
-                              ? 'translateY(-18px) scale(0.68)'
-                              : 'translateY(-22px) scale(0.96)',
+                        opacity: foliageVisible ? (isRotated ? 0.84 : 0.9) : 0,
+                        transform: foliageVisible ? 'translateY(0)' : 'translateY(-20px)',
                         transition:
                             'opacity 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                 >
-                    <BotanicalCanopy isDesktop={horizontalLayout} />
+                    <BotanicalCanopy isDesktop={horizontalLayout} containerWidth />
                 </Box>
 
-                {/* Top-left: Minimal Rotate button */}
+                {/* Sleek bottom action dock (Rotate + Exit Focus — completely clear of top canopy) */}
                 <Box
                     sx={{
                         position: 'absolute',
-                        top: isRotated ? '14px' : 'max(18px, env(safe-area-inset-top, 18px))',
-                        left: isRotated ? 'max(18px, env(safe-area-inset-top, 18px))' : '18px',
+                        bottom: isRotated ? '14px' : 'max(20px, env(safe-area-inset-bottom, 20px))',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1,
                         zIndex: 10,
                         opacity: stageVisible ? 1 : 0,
                         transition: 'opacity 220ms ease',
@@ -317,7 +313,7 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                             height: '36px',
                             borderRadius: '50%',
                             border: '1px solid color-mix(in srgb, var(--glass-ink) 16%, transparent)',
-                            background: 'color-mix(in srgb, var(--color-bg) 52%, transparent)',
+                            background: 'color-mix(in srgb, var(--color-bg) 58%, transparent)',
                             backdropFilter: 'blur(12px)',
                             WebkitBackdropFilter: 'blur(12px)',
                             color: isRotated ? 'var(--color-primary)' : 'var(--color-text-muted)',
@@ -344,35 +340,20 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                             <polyline points="21 3 21 9 15 9" />
                         </svg>
                     </Box>
-                </Box>
 
-                {/* Top-right: Exit Focus pill */}
-                <Box
-                    sx={{
-                        position: 'absolute',
-                        top: isRotated ? '14px' : 'max(18px, env(safe-area-inset-top, 18px))',
-                        right: '18px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        zIndex: 10,
-                        opacity: stageVisible ? 1 : 0,
-                        transition: 'opacity 220ms ease',
-                    }}
-                >
                     <Box
                         component="button"
                         type="button"
                         onClick={handleSmoothExit}
                         sx={{
+                            height: '36px',
                             border: '1px solid color-mix(in srgb, var(--glass-ink) 16%, transparent)',
-                            background: 'color-mix(in srgb, var(--color-bg) 52%, transparent)',
+                            background: 'color-mix(in srgb, var(--color-bg) 58%, transparent)',
                             backdropFilter: 'blur(12px)',
                             WebkitBackdropFilter: 'blur(12px)',
                             color: 'var(--color-text)',
                             borderRadius: 'var(--rad-pill)',
-                            px: 2,
-                            py: 0.75,
+                            px: 2.1,
                             fontFamily: 'inherit',
                             fontSize: '0.8rem',
                             fontWeight: 700,
@@ -492,17 +473,7 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                             )}
                         </Box>
 
-                        <Typography
-                            sx={{
-                                mt: 0.65,
-                                fontSize: '0.78rem',
-                                fontWeight: 600,
-                                color: 'var(--color-text-muted)',
-                                fontVariantNumeric: 'tabular-nums',
-                            }}
-                        >
-                            Total focused · {formatFocusedDuration(liveTotalFocused)}
-                        </Typography>
+
 
                         {/* Mode switcher & Timer Controls */}
                         <Box
@@ -1157,10 +1128,13 @@ export default function FocusWidget() {
         [uid]
     );
 
-    // Request true browser fullscreen inside user gesture while FocusOverlay masks the transition
+    // Request true browser fullscreen in regular tabs; skip when already in standalone PWA mode
     const handleLaunchFocus = useCallback((initialMode = 'clock') => {
         setFocusMode(initialMode);
-        if (document.documentElement.requestFullscreen) {
+        const isStandalone =
+            window.matchMedia?.('(display-mode: standalone)').matches ||
+            window.navigator.standalone === true;
+        if (!isStandalone && document.documentElement.requestFullscreen) {
             document.documentElement
                 .requestFullscreen({ navigationUI: 'hide' })
                 .catch(() => {});
@@ -1186,7 +1160,6 @@ export default function FocusWidget() {
             {focusMode && (
                 <FocusOverlay
                     initialMode={focusMode}
-                    totalFocusedSeconds={stats.totalSeconds}
                     onCommitSeconds={handleCommitSeconds}
                     onExit={handleExitFocus}
                 />
