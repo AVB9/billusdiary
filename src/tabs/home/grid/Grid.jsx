@@ -31,14 +31,14 @@ function formatWidgetSizeLabel(w, h, isMobile) {
     if (isMobile) {
         if (rows === 1 && cols <= 6) return 'Mini';
         if (rows === 1) return 'Strip';
-        if (cols <= 6 && rows === 2) return 'Square';
+        if (cols <= 6 && rows === 2) return 'Bar';
         if (cols <= 6) return 'Tall';
         if (rows === 2) return 'Wide';
         return 'Board';
     }
     if (rows === 1 && cols <= 4) return 'Mini';
     if (rows === 1) return 'Strip';
-    if (cols <= 4 && rows === 2) return 'Square';
+    if (cols <= 4 && rows === 2) return 'Bar';
     if (cols <= 4) return 'Tall';
     if (cols <= 8 && rows <= 2) return 'Wide';
     return 'Board';

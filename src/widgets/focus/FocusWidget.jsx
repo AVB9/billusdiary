@@ -26,7 +26,12 @@ function formatClock(date) {
         month: 'short',
         day: 'numeric',
     });
-    return { time: `${h}:${m}`, ampm, dayStr };
+    const fullDayStr = date.toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric',
+    });
+    return { time: `${h}:${m}`, ampm, dayStr, fullDayStr };
 }
 
 function formatTimer(totalSeconds) {
@@ -48,7 +53,9 @@ function formatFocusedDuration(totalSeconds) {
 
 function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeconds, onExit }) {
     const isMobile = useMediaQuery('(max-width: 767px)');
-    const [visible, setVisible] = useState(false);
+    const [backdropVisible, setBackdropVisible] = useState(false);
+    const [stageVisible, setStageVisible] = useState(false);
+    const [foliageVisible, setFoliageVisible] = useState(false);
     const [isRotated, setIsRotated] = useState(false);
     const [now, setNow] = useState(() => new Date());
     const [mode, setMode] = useState(initialMode); // 'clock' | '25' | '50'
@@ -58,7 +65,11 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
 
     const wakeLockRef = useRef(null);
     const unflushedSecondsRef = useRef(0);
+    const rotateTimerRef = useRef(null);
+    const exitingRef = useRef(false);
+    const enteredFullscreenRef = useRef(false);
     const onCommitRef = useRef(onCommitSeconds);
+
     useEffect(() => {
         onCommitRef.current = onCommitSeconds;
     }, [onCommitSeconds]);
@@ -71,19 +82,53 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
         }
     }, []);
 
-    // Smooth entrance on mount (no jarring browser fullscreen jump or alert banner)
+    // Two-phase smooth entrance: dark backdrop masks browser fullscreen viewport resize,
+    // then the cat, clock, and botanical canopy glide gently in once layout settles.
     useEffect(() => {
-        const raf = requestAnimationFrame(() => setVisible(true));
-        return () => cancelAnimationFrame(raf);
+        const raf = requestAnimationFrame(() => setBackdropVisible(true));
+        const stageTimer = window.setTimeout(() => setStageVisible(true), 130);
+        const foliageTimer = window.setTimeout(() => setFoliageVisible(true), 210);
+        return () => {
+            cancelAnimationFrame(raf);
+            clearTimeout(stageTimer);
+            clearTimeout(foliageTimer);
+        };
     }, []);
 
     const handleSmoothExit = useCallback(() => {
+        if (exitingRef.current) return;
+        exitingRef.current = true;
         flushSession();
-        setVisible(false);
+        setFoliageVisible(false);
+        setStageVisible(false);
+        window.setTimeout(() => {
+            setBackdropVisible(false);
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            }
+        }, 120);
         window.setTimeout(() => {
             onExit();
-        }, 240);
+        }, 300);
     }, [flushSession, onExit]);
+
+    // Smooth crossfade + foliage glide when toggling portrait <-> landscape
+    const handleToggleRotate = useCallback(() => {
+        if (rotateTimerRef.current) clearTimeout(rotateTimerRef.current);
+        setFoliageVisible(false);
+        setStageVisible(false);
+        rotateTimerRef.current = window.setTimeout(() => {
+            setIsRotated((prev) => !prev);
+            requestAnimationFrame(() => {
+                setStageVisible(true);
+                rotateTimerRef.current = window.setTimeout(() => {
+                    setFoliageVisible(true);
+                }, 90);
+            });
+        }, 190);
+    }, []);
+
+    useEffect(() => () => clearTimeout(rotateTimerRef.current), []);
 
     // Live clock + active focus time accumulator (flushes every 30s)
     useEffect(() => {
@@ -119,7 +164,7 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
         return () => clearInterval(id);
     }, [isRunning, mode]);
 
-    // Lock body scroll, request Screen Wake Lock, flush on unmount/hide, Escape to exit
+    // Body lock, Wake Lock, Escape key, and fullscreen exit sync
     useEffect(() => {
         const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
@@ -133,6 +178,15 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                 .catch(() => {});
         }
 
+        const onFullscreenChange = () => {
+            if (document.fullscreenElement) {
+                enteredFullscreenRef.current = true;
+            } else if (enteredFullscreenRef.current && !exitingRef.current) {
+                // User exited browser fullscreen natively (swipe/Esc) -> exit Focus cleanly
+                handleSmoothExit();
+            }
+        };
+
         const onKeyDown = (e) => {
             if (e.key === 'Escape') handleSmoothExit();
         };
@@ -140,17 +194,22 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
             if (document.visibilityState === 'hidden') flushSession();
         };
 
+        document.addEventListener('fullscreenchange', onFullscreenChange);
         window.addEventListener('keydown', onKeyDown);
         document.addEventListener('visibilitychange', onVisibility);
 
         return () => {
             flushSession();
             document.body.style.overflow = prevOverflow;
+            document.removeEventListener('fullscreenchange', onFullscreenChange);
             window.removeEventListener('keydown', onKeyDown);
             document.removeEventListener('visibilitychange', onVisibility);
             if (wakeLockRef.current) {
                 wakeLockRef.current.release().catch(() => {});
                 wakeLockRef.current = null;
+            }
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
             }
         };
     }, [handleSmoothExit, flushSession]);
@@ -184,16 +243,14 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                 zIndex: 9999,
                 overflow: 'hidden',
                 background:
-                    'radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--color-primary) 22%, var(--color-bg) 78%), color-mix(in srgb, var(--color-bg) 97%, #000 3%))',
+                    'radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--color-primary) 16%, var(--color-bg) 84%), color-mix(in srgb, var(--color-bg) 97%, #000 3%))',
                 color: 'var(--color-text)',
                 userSelect: 'none',
-                opacity: visible ? 1 : 0,
-                transform: visible ? 'scale(1)' : 'scale(0.965)',
-                transition:
-                    'opacity 260ms var(--ease-spring), transform 300ms var(--ease-spring)',
+                opacity: backdropVisible ? 1 : 0,
+                transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
         >
-            {/* Rotatable stage — rotates smoothly to horizontal landscape on portrait mobile */}
+            {/* Rotatable Focus Stage (crossfades smoothly when rotating) */}
             <Box
                 sx={{
                     position: 'absolute',
@@ -204,27 +261,35 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                     transform: isRotated
                         ? 'translate(-50%, -50%) rotate(90deg)'
                         : 'translate(-50%, -50%) rotate(0deg)',
-                    transition:
-                        'transform 340ms var(--ease-spring), width 340ms var(--ease-spring), height 340ms var(--ease-spring)',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    p: horizontalLayout ? 4 : 3,
+                    p: isRotated ? 2.5 : horizontalLayout ? 4 : 3,
                     boxSizing: 'border-box',
                     overflow: 'hidden',
                 }}
             >
-                {/* Greetings Botanical Canopy framing the top */}
+                {/* Botanical Canopy — animates naturally down/in and up/out, scaled cleanly in landscape */}
                 <Box
                     sx={{
                         position: 'absolute',
-                        top: 0,
+                        top: isRotated ? '-10px' : 0,
                         left: 0,
                         right: 0,
                         pointerEvents: 'none',
-                        opacity: 0.9,
                         zIndex: 1,
+                        transformOrigin: 'top center',
+                        opacity: foliageVisible ? (isRotated ? 0.8 : 0.9) : 0,
+                        transform: foliageVisible
+                            ? isRotated
+                                ? 'translateY(0) scale(0.72)'
+                                : 'translateY(0) scale(1)'
+                            : isRotated
+                              ? 'translateY(-18px) scale(0.68)'
+                              : 'translateY(-22px) scale(0.96)',
+                        transition:
+                            'opacity 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                 >
                     <BotanicalCanopy isDesktop={horizontalLayout} />
@@ -234,13 +299,11 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                 <Box
                     sx={{
                         position: 'absolute',
-                        top: isRotated
-                            ? '16px'
-                            : 'max(18px, env(safe-area-inset-top, 18px))',
-                        left: isRotated
-                            ? 'max(18px, env(safe-area-inset-top, 18px))'
-                            : '18px',
+                        top: isRotated ? '14px' : 'max(18px, env(safe-area-inset-top, 18px))',
+                        left: isRotated ? 'max(18px, env(safe-area-inset-top, 18px))' : '18px',
                         zIndex: 10,
+                        opacity: stageVisible ? 1 : 0,
+                        transition: 'opacity 220ms ease',
                     }}
                 >
                     <Box
@@ -248,7 +311,7 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                         type="button"
                         aria-label={isRotated ? 'Switch to portrait focus' : 'Rotate focus horizontal'}
                         title={isRotated ? 'Portrait' : 'Rotate horizontal'}
-                        onClick={() => setIsRotated((r) => !r)}
+                        onClick={handleToggleRotate}
                         sx={{
                             width: '36px',
                             height: '36px',
@@ -287,14 +350,14 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                 <Box
                     sx={{
                         position: 'absolute',
-                        top: isRotated
-                            ? '16px'
-                            : 'max(18px, env(safe-area-inset-top, 18px))',
+                        top: isRotated ? '14px' : 'max(18px, env(safe-area-inset-top, 18px))',
                         right: '18px',
                         display: 'flex',
                         alignItems: 'center',
                         gap: 1,
                         zIndex: 10,
+                        opacity: stageVisible ? 1 : 0,
+                        transition: 'opacity 220ms ease',
                     }}
                 >
                     <Box
@@ -329,9 +392,14 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                         flexDirection: horizontalLayout ? 'row' : 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: horizontalLayout ? (isRotated ? 3.5 : 6) : 2,
+                        gap: isRotated ? 3 : horizontalLayout ? 6 : 2,
                         width: '100%',
-                        maxWidth: '920px',
+                        maxWidth: isRotated ? '760px' : '920px',
+                        pt: isRotated ? 2 : 0,
+                        opacity: stageVisible ? 1 : 0,
+                        transform: stageVisible ? 'scale(1)' : 'scale(0.96)',
+                        transition:
+                            'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                 >
                     <Box
@@ -341,27 +409,30 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                             alignItems: 'center',
                             justifyContent: 'center',
                             flexShrink: 0,
+                            pt: isRotated ? 1.5 : 2,
                         }}
                     >
-                        {/* Floating 3D Bouquet decoration from Greetings */}
+                        {/* Floating 3D Bouquet — safely inset inside stage so it never clips in landscape */}
                         <FloatingBouquet
-                            width={horizontalLayout ? 116 : 98}
-                            height={horizontalLayout ? 116 : 98}
+                            width={isRotated ? 76 : horizontalLayout ? 110 : 94}
+                            height={isRotated ? 76 : horizontalLayout ? 110 : 94}
                             style={{
                                 position: 'absolute',
-                                top: horizontalLayout ? '-26px' : '-32px',
+                                top: isRotated ? '-4px' : horizontalLayout ? '-16px' : '-20px',
                                 left: '50%',
                                 transform: 'translateX(-50%)',
                                 zIndex: 0,
                                 pointerEvents: 'none',
+                                opacity: foliageVisible ? 1 : 0,
+                                transition: 'opacity 360ms ease',
                             }}
                         />
                         <Box sx={{ position: 'relative', zIndex: 1 }}>
                             <SleepingCatCanvas
                                 compact
                                 showBouquet={false}
-                                width={horizontalLayout ? (isRotated ? 245 : 330) : 250}
-                                height={horizontalLayout ? (isRotated ? 190 : 255) : 195}
+                                width={isRotated ? 210 : horizontalLayout ? 320 : 245}
+                                height={isRotated ? 162 : horizontalLayout ? 248 : 190}
                             />
                         </Box>
                     </Box>
@@ -376,25 +447,25 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                     >
                         <Typography
                             sx={{
-                                fontSize: '0.84rem',
+                                fontSize: isRotated ? '0.78rem' : '0.84rem',
                                 fontWeight: 700,
                                 letterSpacing: '0.07em',
                                 textTransform: 'uppercase',
                                 color: 'var(--color-primary)',
-                                mb: 0.4,
+                                mb: 0.35,
                             }}
                         >
                             {mode === 'clock' ? clock.dayStr : `Focus · ${mode} min`}
                         </Typography>
 
-                        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.15 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.1 }}>
                             <Typography
                                 sx={{
-                                    fontSize: horizontalLayout
-                                        ? isRotated
-                                            ? '4.4rem'
-                                            : '6rem'
-                                        : '4.1rem',
+                                    fontSize: isRotated
+                                        ? '3.9rem'
+                                        : horizontalLayout
+                                          ? '6rem'
+                                          : '4.1rem',
                                     fontWeight: 800,
                                     lineHeight: 0.95,
                                     letterSpacing: '-0.04em',
@@ -407,7 +478,11 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                             {mode === 'clock' && (
                                 <Typography
                                     sx={{
-                                        fontSize: horizontalLayout ? '1.4rem' : '1.15rem',
+                                        fontSize: isRotated
+                                            ? '1.15rem'
+                                            : horizontalLayout
+                                              ? '1.4rem'
+                                              : '1.15rem',
                                         fontWeight: 700,
                                         color: 'var(--color-text-muted)',
                                     }}
@@ -419,7 +494,7 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
 
                         <Typography
                             sx={{
-                                mt: 0.75,
+                                mt: 0.65,
                                 fontSize: '0.78rem',
                                 fontWeight: 600,
                                 color: 'var(--color-text-muted)',
@@ -436,8 +511,8 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                                 alignItems: 'center',
                                 flexWrap: 'wrap',
                                 justifyContent: horizontalLayout ? 'flex-start' : 'center',
-                                gap: 1,
-                                mt: 2,
+                                gap: 0.9,
+                                mt: isRotated ? 1.5 : 2,
                             }}
                         >
                             {[
@@ -456,8 +531,8 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                                             border: 'none',
                                             outline: 'none',
                                             cursor: 'pointer',
-                                            px: 1.75,
-                                            py: 0.65,
+                                            px: 1.65,
+                                            py: 0.6,
                                             borderRadius: 'var(--rad-pill)',
                                             fontFamily: 'inherit',
                                             fontSize: '0.8rem',
@@ -486,8 +561,8 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                                             border: 'none',
                                             outline: 'none',
                                             cursor: 'pointer',
-                                            px: 2.2,
-                                            py: 0.65,
+                                            px: 2.1,
+                                            py: 0.6,
                                             borderRadius: 'var(--rad-pill)',
                                             fontFamily: 'inherit',
                                             fontSize: '0.8rem',
@@ -510,8 +585,8 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
                                             border: 'none',
                                             outline: 'none',
                                             cursor: 'pointer',
-                                            px: 1.5,
-                                            py: 0.65,
+                                            px: 1.45,
+                                            py: 0.6,
                                             borderRadius: 'var(--rad-pill)',
                                             fontFamily: 'inherit',
                                             fontSize: '0.8rem',
@@ -534,16 +609,17 @@ function FocusOverlay({ initialMode = 'clock', totalFocusedSeconds, onCommitSeco
     );
 }
 
-function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
+function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch }) {
     const { width, height } = useWidgetSize();
     const clock = formatClock(now);
     const focusedLabel = formatFocusedDuration(totalFocusedSeconds);
+    const todayLabel = formatFocusedDuration(todayFocusedSeconds);
 
     const isSingleRow = height > 0 && height < 155;
     const isNarrow = width > 0 && width < 235;
     const isBoard = width >= 340 && height >= 240;
 
-    // Accent gradient button surface shared across all layouts
+    // Subtle, calm smoked-accent gradient surface (distinct trigger card without harsh saturation)
     const surfaceSx = {
         width: '100%',
         height: '100%',
@@ -552,34 +628,20 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
         cursor: 'pointer',
         userSelect: 'none',
         boxSizing: 'border-box',
-        color: '#ffffff',
+        color: 'var(--color-text)',
         background:
-            'linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 92%, #ffffff 8%) 0%, color-mix(in srgb, var(--color-primary) 68%, var(--color-bg) 32%) 100%)',
+            'linear-gradient(145deg, color-mix(in srgb, var(--color-primary) 32%, var(--color-bg) 68%) 0%, color-mix(in srgb, var(--color-primary) 13%, var(--color-bg) 87%) 100%)',
         '&::before': {
             content: '""',
             position: 'absolute',
             inset: 0,
             background:
-                'radial-gradient(circle at 14% 12%, rgba(255,255,255,0.22), transparent 56%), linear-gradient(to top, rgba(0,0,0,0.26), transparent 55%)',
+                'radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--color-primary) 24%, transparent), transparent 58%)',
             pointerEvents: 'none',
         },
     };
 
-    const pillChipSx = {
-        px: 1.15,
-        py: 0.3,
-        borderRadius: 'var(--rad-pill)',
-        background: 'rgba(0, 0, 0, 0.22)',
-        border: '1px solid rgba(255, 255, 255, 0.2)',
-        color: '#ffffff',
-        fontSize: '0.72rem',
-        fontWeight: 700,
-        lineHeight: 1.2,
-        whiteSpace: 'nowrap',
-        flexShrink: 0,
-    };
-
-    // 1. MINI (narrow 1-row, e.g. 6×1 mobile or 3×1 desktop)
+    // 1. MINI (narrow 1-row — restored clean minimal clock + AM/PM · Focus, no focused time clutter)
     if (isSingleRow && isNarrow) {
         return (
             <Box
@@ -593,64 +655,45 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: 0.45,
+                    gap: 0.3,
                     px: 1.25,
                     py: 1,
                     textAlign: 'center',
                 }}
             >
-                <Box
+                <Typography
                     sx={{
                         position: 'relative',
                         zIndex: 1,
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        justifyContent: 'center',
-                        gap: 0.45,
-                        maxWidth: '100%',
+                        fontSize: 'clamp(1.4rem, 16cqw, 1.8rem)',
+                        fontWeight: 800,
+                        lineHeight: 1,
+                        letterSpacing: '-0.04em',
+                        color: 'var(--color-text)',
+                        fontVariantNumeric: 'tabular-nums',
                     }}
                 >
-                    <Typography
-                        sx={{
-                            fontSize: 'clamp(1.35rem, 15cqw, 1.85rem)',
-                            fontWeight: 800,
-                            lineHeight: 1,
-                            letterSpacing: '-0.04em',
-                            color: '#ffffff',
-                            fontVariantNumeric: 'tabular-nums',
-                        }}
-                    >
-                        {clock.time}
-                    </Typography>
-                    <Typography
-                        sx={{
-                            fontSize: '0.72rem',
-                            fontWeight: 800,
-                            color: 'rgba(255,255,255,0.88)',
-                            flexShrink: 0,
-                        }}
-                    >
-                        {clock.ampm}
-                    </Typography>
-                </Box>
+                    {clock.time}
+                </Typography>
                 <Typography
                     noWrap
                     sx={{
                         position: 'relative',
                         zIndex: 1,
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        color: 'rgba(255,255,255,0.86)',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        color: 'var(--color-primary)',
+                        letterSpacing: '0.04em',
                         maxWidth: '100%',
                     }}
                 >
-                    Focus · {focusedLabel}
+                    {clock.ampm} · Focus
                 </Typography>
             </Box>
         );
     }
 
-    // 2. STRIP (wide 1-row, e.g. 12×1 mobile or 6×1+ desktop)
+    // 2. STRIP (wide 1-row — restored clean horizontal clock + date + Focus pill, no focused time clutter)
     if (isSingleRow) {
         return (
             <Box
@@ -672,11 +715,11 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.55 }}>
                         <Typography
                             sx={{
-                                fontSize: 'clamp(1.7rem, 11cqw, 2.25rem)',
+                                fontSize: 'clamp(1.7rem, 11cqw, 2.2rem)',
                                 fontWeight: 800,
                                 lineHeight: 0.98,
                                 letterSpacing: '-0.04em',
-                                color: '#ffffff',
+                                color: 'var(--color-text)',
                                 fontVariantNumeric: 'tabular-nums',
                             }}
                         >
@@ -684,9 +727,9 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                         </Typography>
                         <Typography
                             sx={{
-                                fontSize: '0.82rem',
+                                fontSize: '0.8rem',
                                 fontWeight: 800,
-                                color: 'rgba(255,255,255,0.88)',
+                                color: 'var(--color-primary)',
                                 flexShrink: 0,
                             }}
                         >
@@ -698,7 +741,7 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                         sx={{
                             fontSize: '0.74rem',
                             fontWeight: 600,
-                            color: 'rgba(255,255,255,0.82)',
+                            color: 'var(--color-text-muted)',
                             mt: 0.25,
                         }}
                     >
@@ -710,31 +753,24 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                     sx={{
                         position: 'relative',
                         zIndex: 1,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-end',
-                        gap: 0.4,
+                        px: 1.5,
+                        py: 0.55,
+                        borderRadius: 'var(--rad-pill)',
+                        background: 'color-mix(in srgb, var(--color-primary) 22%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--color-primary) 35%, transparent)',
+                        color: 'var(--color-primary)',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
                         flexShrink: 0,
                     }}
                 >
-                    <Box sx={pillChipSx}>{focusedLabel} focused</Box>
-                    <Typography
-                        sx={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            letterSpacing: '0.05em',
-                            textTransform: 'uppercase',
-                            color: 'rgba(255,255,255,0.82)',
-                        }}
-                    >
-                        Tap to Focus ↗
-                    </Typography>
+                    Focus
                 </Box>
             </Box>
         );
     }
 
-    // 3. SQUARE / BAR & TALL (narrow multi-row — stacked clock so AM/PM NEVER clips!)
+    // 3. BAR & TALL (narrow multi-row — clean vertical stack with zero AM/PM clipping)
     if (isNarrow) {
         return (
             <Box
@@ -767,7 +803,7 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                             fontWeight: 800,
                             letterSpacing: '0.08em',
                             textTransform: 'uppercase',
-                            color: 'rgba(255,255,255,0.88)',
+                            color: 'var(--color-primary)',
                         }}
                     >
                         Focus
@@ -775,16 +811,15 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                     <Typography
                         noWrap
                         sx={{
-                            fontSize: '0.7rem',
-                            fontWeight: 700,
-                            color: 'rgba(255,255,255,0.8)',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            color: 'var(--color-text-muted)',
                         }}
                     >
                         {clock.ampm}
                     </Typography>
                 </Box>
 
-                {/* Hero time cleanly centered with zero horizontal overflow */}
                 <Box sx={{ position: 'relative', zIndex: 1, my: 'auto', minWidth: 0 }}>
                     <Typography
                         sx={{
@@ -792,7 +827,7 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                             fontWeight: 800,
                             lineHeight: 0.96,
                             letterSpacing: '-0.04em',
-                            color: '#ffffff',
+                            color: 'var(--color-text)',
                             fontVariantNumeric: 'tabular-nums',
                         }}
                     >
@@ -803,7 +838,7 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                         sx={{
                             fontSize: '0.74rem',
                             fontWeight: 600,
-                            color: 'rgba(255,255,255,0.82)',
+                            color: 'var(--color-text-muted)',
                             mt: 0.5,
                         }}
                     >
@@ -811,7 +846,6 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                     </Typography>
                 </Box>
 
-                {/* Total Focused Time + Quick Timer Pills */}
                 <Box
                     sx={{
                         position: 'relative',
@@ -821,8 +855,38 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                         gap: 0.75,
                     }}
                 >
-                    <Box sx={{ ...pillChipSx, alignSelf: 'flex-start' }}>
-                        {focusedLabel} focused
+                    <Box
+                        sx={{
+                            display: 'flex',
+                            alignItems: 'baseline',
+                            justifyContent: 'space-between',
+                            gap: 0.5,
+                            px: 1.1,
+                            py: 0.55,
+                            borderRadius: 'var(--rad-sm)',
+                            background: 'color-mix(in srgb, var(--color-bg) 34%, transparent)',
+                            border: '1px solid color-mix(in srgb, var(--glass-ink) 10%, transparent)',
+                        }}
+                    >
+                        <Typography
+                            sx={{
+                                fontSize: '0.66rem',
+                                fontWeight: 700,
+                                color: 'var(--color-text-muted)',
+                            }}
+                        >
+                            Focused
+                        </Typography>
+                        <Typography
+                            sx={{
+                                fontSize: '0.8rem',
+                                fontWeight: 800,
+                                color: 'var(--color-primary)',
+                                fontVariantNumeric: 'tabular-nums',
+                            }}
+                        >
+                            {focusedLabel}
+                        </Typography>
                     </Box>
 
                     <Box
@@ -837,7 +901,7 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                                 onClick={() => onLaunch(mins)}
                                 sx={{
                                     flex: 1,
-                                    border: '1px solid rgba(255,255,255,0.22)',
+                                    border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
                                     outline: 'none',
                                     cursor: 'pointer',
                                     height: '28px',
@@ -845,8 +909,8 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                                     fontFamily: 'inherit',
                                     fontSize: '0.74rem',
                                     fontWeight: 700,
-                                    background: 'rgba(0,0,0,0.22)',
-                                    color: '#ffffff',
+                                    background: 'color-mix(in srgb, var(--color-bg) 34%, transparent)',
+                                    color: 'var(--color-text)',
                                 }}
                             >
                                 {mins}m
@@ -858,7 +922,7 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
         );
     }
 
-    // 4. WIDE & BOARD (spacious multi-row — full editorial hierarchy)
+    // 4. WIDE & BOARD (spacious 2-column editorial layout — uses full canvas properly)
     return (
         <Box
             onClick={() => onLaunch('clock')}
@@ -867,92 +931,83 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onLaunch('clock')}
             sx={{
                 ...surfaceSx,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 1.25,
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0, 1.3fr) minmax(112px, 0.78fr)',
+                gap: isBoard ? 2.25 : 1.75,
                 p: isBoard ? 2.5 : 2,
+                alignItems: 'stretch',
             }}
         >
-            {/* Top metadata strip: Focus label + Total Focused Time pill */}
+            {/* Left primary column: Hero Clock + Full Date + Launch Controls */}
             <Box
                 sx={{
                     position: 'relative',
                     zIndex: 1,
                     display: 'flex',
-                    alignItems: 'center',
+                    flexDirection: 'column',
                     justifyContent: 'space-between',
-                    gap: 1,
-                }}
-            >
-                <Typography
-                    noWrap
-                    sx={{
-                        fontSize: '0.76rem',
-                        fontWeight: 800,
-                        letterSpacing: '0.07em',
-                        textTransform: 'uppercase',
-                        color: 'rgba(255,255,255,0.88)',
-                    }}
-                >
-                    Focus · {clock.dayStr}
-                </Typography>
-
-                <Box sx={pillChipSx}>Total · {focusedLabel}</Box>
-            </Box>
-
-            {/* Center hero clock */}
-            <Box
-                sx={{
-                    position: 'relative',
-                    zIndex: 1,
-                    my: 'auto',
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    gap: 0.8,
                     minWidth: 0,
+                    gap: 1.25,
                 }}
             >
-                <Typography
-                    sx={{
-                        fontSize: isBoard
-                            ? 'clamp(3.1rem, 15cqw, 4.4rem)'
-                            : 'clamp(2.4rem, 15cqw, 3.35rem)',
-                        fontWeight: 800,
-                        lineHeight: 0.94,
-                        letterSpacing: '-0.04em',
-                        color: '#ffffff',
-                        fontVariantNumeric: 'tabular-nums',
-                    }}
-                >
-                    {clock.time}
-                </Typography>
-                <Typography
-                    sx={{
-                        fontSize: isBoard ? '1.15rem' : '0.96rem',
-                        fontWeight: 800,
-                        color: 'rgba(255,255,255,0.88)',
-                        flexShrink: 0,
-                    }}
-                >
-                    {clock.ampm}
-                </Typography>
-            </Box>
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                        sx={{
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            letterSpacing: '0.09em',
+                            textTransform: 'uppercase',
+                            color: 'var(--color-primary)',
+                            mb: 0.6,
+                        }}
+                    >
+                        Focus
+                    </Typography>
 
-            {/* Bottom action bar */}
-            <Box
-                onClick={(e) => e.stopPropagation()}
-                sx={{
-                    position: 'relative',
-                    zIndex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 1,
-                    flexWrap: 'wrap',
-                }}
-            >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, minWidth: 0 }}>
+                        <Typography
+                            sx={{
+                                fontSize: isBoard
+                                    ? 'clamp(2.8rem, 13cqw, 4.2rem)'
+                                    : 'clamp(2.25rem, 12cqw, 3.1rem)',
+                                fontWeight: 800,
+                                lineHeight: 0.94,
+                                letterSpacing: '-0.04em',
+                                color: 'var(--color-text)',
+                                fontVariantNumeric: 'tabular-nums',
+                            }}
+                        >
+                            {clock.time}
+                        </Typography>
+                        <Typography
+                            sx={{
+                                fontSize: isBoard ? '1.1rem' : '0.92rem',
+                                fontWeight: 800,
+                                color: 'var(--color-primary)',
+                                flexShrink: 0,
+                            }}
+                        >
+                            {clock.ampm}
+                        </Typography>
+                    </Box>
+
+                    <Typography
+                        noWrap
+                        sx={{
+                            fontSize: isBoard ? '0.92rem' : '0.82rem',
+                            fontWeight: 600,
+                            color: 'var(--color-text-muted)',
+                            mt: 0.65,
+                        }}
+                    >
+                        {clock.fullDayStr}
+                    </Typography>
+                </Box>
+
+                <Box
+                    onClick={(e) => e.stopPropagation()}
+                    sx={{ display: 'flex', alignItems: 'center', gap: 0.65, flexWrap: 'wrap' }}
+                >
                     {[
                         { id: 'clock', label: 'Start Focus', solid: true },
                         { id: '25', label: '25m', solid: false },
@@ -966,23 +1021,92 @@ function FocusCardBody({ now, totalFocusedSeconds, onLaunch }) {
                             sx={{
                                 border: item.solid
                                     ? 'none'
-                                    : '1px solid rgba(255,255,255,0.24)',
+                                    : '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
                                 outline: 'none',
                                 cursor: 'pointer',
                                 height: '30px',
-                                px: item.solid ? 1.6 : 1.25,
+                                px: item.solid ? 1.6 : 1.2,
                                 borderRadius: 'var(--rad-pill)',
                                 fontFamily: 'inherit',
                                 fontSize: '0.76rem',
                                 fontWeight: 700,
-                                background: item.solid ? '#ffffff' : 'rgba(0,0,0,0.22)',
-                                color: item.solid ? 'var(--color-bg)' : '#ffffff',
+                                background: item.solid
+                                    ? 'var(--color-primary)'
+                                    : 'color-mix(in srgb, var(--color-bg) 34%, transparent)',
+                                color: item.solid ? 'var(--color-bg)' : 'var(--color-text)',
                             }}
                         >
                             {item.label}
                         </Box>
                     ))}
                 </Box>
+            </Box>
+
+            {/* Right dedicated stat panel: Total Focused Time (uses full height cleanly) */}
+            <Box
+                sx={{
+                    position: 'relative',
+                    zIndex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    p: isBoard ? 2 : 1.5,
+                    borderRadius: 'var(--rad-md, 14px)',
+                    background: 'color-mix(in srgb, var(--color-bg) 34%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--glass-ink) 12%, transparent)',
+                    minWidth: 0,
+                }}
+            >
+                <Typography
+                    sx={{
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.07em',
+                        textTransform: 'uppercase',
+                        color: 'var(--color-text-muted)',
+                    }}
+                >
+                    Total Focused
+                </Typography>
+
+                <Box sx={{ my: 'auto', py: 0.5 }}>
+                    <Typography
+                        sx={{
+                            fontSize: isBoard
+                                ? 'clamp(1.75rem, 7.5cqw, 2.55rem)'
+                                : 'clamp(1.45rem, 7cqw, 2rem)',
+                            fontWeight: 800,
+                            lineHeight: 1.02,
+                            letterSpacing: '-0.03em',
+                            color: 'var(--color-primary)',
+                            fontVariantNumeric: 'tabular-nums',
+                        }}
+                    >
+                        {focusedLabel}
+                    </Typography>
+                    <Typography
+                        sx={{
+                            fontSize: '0.74rem',
+                            fontWeight: 600,
+                            color: 'var(--color-text-muted)',
+                            mt: 0.45,
+                            fontVariantNumeric: 'tabular-nums',
+                        }}
+                    >
+                        Today · {todayLabel}
+                    </Typography>
+                </Box>
+
+                <Typography
+                    sx={{
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        color: 'var(--color-text-muted)',
+                        opacity: 0.75,
+                    }}
+                >
+                    Tap anywhere ↗
+                </Typography>
             </Box>
         </Box>
     );
@@ -993,6 +1117,7 @@ export default function FocusWidget() {
     const [now, setNow] = useState(() => new Date());
     const [focusMode, setFocusMode] = useState(null);
     const [stats, setStats] = useState(DEFAULT_DATA);
+    const todayKey = getTodayKey();
 
     useEffect(() => {
         const id = setInterval(() => setNow(new Date()), 10000);
@@ -1015,13 +1140,13 @@ export default function FocusWidget() {
     const handleCommitSeconds = useCallback(
         (deltaSeconds) => {
             if (!deltaSeconds || deltaSeconds <= 0) return;
-            const todayKey = getTodayKey();
+            const currentToday = getTodayKey();
             setStats((prev) => {
                 const nextStats = {
                     totalSeconds: (prev.totalSeconds || 0) + deltaSeconds,
-                    todayKey,
+                    todayKey: currentToday,
                     todaySeconds:
-                        prev.todayKey === todayKey
+                        prev.todayKey === currentToday
                             ? (prev.todaySeconds || 0) + deltaSeconds
                             : deltaSeconds,
                 };
@@ -1032,13 +1157,21 @@ export default function FocusWidget() {
         [uid]
     );
 
+    // Request true browser fullscreen inside user gesture while FocusOverlay masks the transition
     const handleLaunchFocus = useCallback((initialMode = 'clock') => {
         setFocusMode(initialMode);
+        if (document.documentElement.requestFullscreen) {
+            document.documentElement
+                .requestFullscreen({ navigationUI: 'hide' })
+                .catch(() => {});
+        }
     }, []);
 
     const handleExitFocus = useCallback(() => {
         setFocusMode(null);
     }, []);
+
+    const todaySeconds = stats.todayKey === todayKey ? stats.todaySeconds || 0 : 0;
 
     return (
         <>
@@ -1046,6 +1179,7 @@ export default function FocusWidget() {
                 <FocusCardBody
                     now={now}
                     totalFocusedSeconds={stats.totalSeconds}
+                    todayFocusedSeconds={todaySeconds}
                     onLaunch={handleLaunchFocus}
                 />
             </WidgetBase>
