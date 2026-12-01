@@ -6,6 +6,7 @@ import WidgetBase from '@widgets/WidgetBase';
 import { PillButton } from '@ui/Button';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
+import { NO_AUTOFILL_TEXTAREA_PROPS } from '@/utils/inputProps';
 
 const WIDGET_KEY = 'scratchpad';
 const DEFAULT_DATA = { text: '' };
@@ -161,6 +162,7 @@ export default function ScratchpadWidget() {
                 {/* BORDERLESS WRITING SURFACE */}
                 <Box
                     component="textarea"
+                    {...NO_AUTOFILL_TEXTAREA_PROPS}
                     value={text}
                     onChange={handleChange}
                     placeholder="Start typing..."

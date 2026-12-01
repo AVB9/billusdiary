@@ -1,26 +1,27 @@
 // src/components/ui/GlassInput.jsx
+import { NO_AUTOFILL_INPUT_PROPS, NO_AUTOFILL_NUMERIC_PROPS } from '@/utils/inputProps';
 
 export default function GlassInput({
     style,
-    autoComplete = 'new-password',
-    autoCorrect = 'off',
-    spellCheck = false,
+    type = 'search',
     enterKeyHint = 'done',
-    type = 'text',
+    inputMode,
+    pattern,
     ...props
 }) {
+    // Map `type="text"` and `type="number"` to `type="search"` so Chrome Android
+    // never renders the password/address/card autofill strip above the keyboard.
+    const isNumeric = type === 'number' || inputMode === 'numeric';
+    const safeType = type === 'text' || type === 'number' ? 'search' : type;
+    const baseProps = isNumeric ? NO_AUTOFILL_NUMERIC_PROPS : NO_AUTOFILL_INPUT_PROPS;
+
     return (
         <input
-            type={type}
-            autoComplete={autoComplete}
-            autoCorrect={autoCorrect}
-            spellCheck={spellCheck}
-            aria-autocomplete="none"
+            {...baseProps}
+            type={safeType}
+            inputMode={inputMode ?? baseProps.inputMode}
+            pattern={pattern ?? baseProps.pattern}
             enterKeyHint={enterKeyHint}
-            data-lpignore="true"
-            data-1p-ignore="true"
-            data-bwignore="true"
-            data-form-type="other"
             {...props}
             style={{
                 padding: '12px 14px',

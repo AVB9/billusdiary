@@ -473,7 +473,14 @@ export default function HorizonWidget() {
                 <Stack spacing={2}>
                     <Stack spacing={1.25}>
                         <input
-                            type="text"
+                            type="search"
+                            autoComplete="off"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            enterKeyHint="next"
+                            data-lpignore="true"
+                            data-1p-ignore="true"
+                            data-form-type="other"
                             placeholder="Goal name (e.g. Finals, Goa Trip)"
                             value={draftTitle}
                             onChange={(e) => setDraftTitle(e.target.value)}

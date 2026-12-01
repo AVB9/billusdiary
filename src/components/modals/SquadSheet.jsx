@@ -368,7 +368,14 @@ export default function SquadSheet({
 
                         {tab === 'join' ? (
                             <input
-                                type="text"
+                                type="search"
+                                autoComplete="off"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                enterKeyHint="go"
+                                data-lpignore="true"
+                                data-1p-ignore="true"
+                                data-form-type="other"
                                 placeholder="Enter 6-character code (e.g. K7M9XP)"
                                 value={codeInput}
                                 onChange={(e) => setCodeInput(normalizeSquadCode(e.target.value))}
@@ -390,7 +397,14 @@ export default function SquadSheet({
                             />
                         ) : (
                             <input
-                                type="text"
+                                type="search"
+                                autoComplete="off"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                enterKeyHint="done"
+                                data-lpignore="true"
+                                data-1p-ignore="true"
+                                data-form-type="other"
                                 placeholder="Squad name (e.g. Late Night Crew)"
                                 value={nameInput}
                                 onChange={(e) => setNameInput(e.target.value)}

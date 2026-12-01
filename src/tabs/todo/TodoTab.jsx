@@ -606,11 +606,7 @@ export default function TodoTab({ uid = null, isActive = true }) {
                                               handleAddTask();
                                           }
                                       }}
-                                      sx={{
-                                          '&::placeholder': {
-                                              fontStyle: 'italic',
-                                          },
-                                      }}
+                                      className="billu-italic-placeholder"
                                       style={{
                                           textAlign: 'left',
                                           border: 'none',

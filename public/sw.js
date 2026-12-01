@@ -1,6 +1,6 @@
 // public/sw.js — Lightweight network-first Service Worker for Billu's Diary PWA
-const CACHE_NAME = 'billu-diary-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg'];
+const CACHE_NAME = 'billu-diary-v2';
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/billu-icon.svg'];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(

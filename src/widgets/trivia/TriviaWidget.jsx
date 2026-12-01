@@ -327,12 +327,18 @@ export default function TriviaWidget() {
                             >
                                 <Box
                                     component="input"
-                                    type="text"
+                                    type="search"
+                                    autoComplete="off"
+                                    autoCorrect="off"
+                                    spellCheck={false}
+                                    enterKeyHint="go"
+                                    data-lpignore="true"
+                                    data-1p-ignore="true"
+                                    data-form-type="other"
                                     value={answerInput}
                                     onChange={(e) => setAnswerInput(e.target.value)}
                                     placeholder="Type answer..."
                                     aria-label="Trivia answer"
-                                    autoComplete="off"
                                     sx={{
                                         flex: 1,
                                         minWidth: 0,

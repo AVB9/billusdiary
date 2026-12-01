@@ -3,15 +3,17 @@
 import { useRef, useEffect, useState, lazy } from 'react';
 
 // =============================================================================
-// ASYNC WIDGET IMPORTS (Code Splitting)
+// CORE WIDGETS: Statically imported for zero-skeleton instant Home render
+// PLAY WIDGETS: Lazy-loaded to keep initial bundle lean
 // =============================================================================
-const HorizonWidget = lazy(() => import('@widgets/horizon/HorizonWidget'));
-const TodaysMastiWidget = lazy(() => import('@widgets/todays-masti/TodaysMastiWidget'));
-const ScratchpadWidget = lazy(() => import('@widgets/scratchpad/ScratchpadWidget'));
-const FocusWidget = lazy(() => import('@widgets/focus/FocusWidget'));
-const HabitsWidget = lazy(() => import('@widgets/habits/HabitsWidget'));
-const BooknookWidget = lazy(() => import('@widgets/booknook/BooknookWidget'));
-const MeoartistWidget = lazy(() => import('@widgets/meoartist/MeoartistWidget'));
+import HorizonWidget from '@widgets/horizon/HorizonWidget';
+import TodaysMastiWidget from '@widgets/todays-masti/TodaysMastiWidget';
+import ScratchpadWidget from '@widgets/scratchpad/ScratchpadWidget';
+import FocusWidget from '@widgets/focus/FocusWidget';
+import HabitsWidget from '@widgets/habits/HabitsWidget';
+import BooknookWidget from '@widgets/booknook/BooknookWidget';
+import MeoartistWidget from '@widgets/meoartist/MeoartistWidget';
+
 const WordleWidget = lazy(() => import('@widgets/wordle/WordleWidget'));
 const TriviaWidget = lazy(() => import('@widgets/trivia/TriviaWidget'));
 
@@ -63,9 +65,6 @@ const withTelemetry = (WrappedComponent, widgetType) => {
 
 // =============================================================================
 // REGISTRY DICTIONARY (Full 9-Widget V1 Roster: 7 Core + 2 Play)
-// Desktop: completely free-resize (only minDW/minDH floors).
-// Mobile: global 4×1 min and 12×3 max enforced by Grid.jsx; optional
-//         allowedMobileSizes snaps mobile resizing to clean discrete steps.
 // =============================================================================
 export const WIDGET_DICTIONARY = {
     'goal-countdown': {

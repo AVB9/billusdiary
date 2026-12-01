@@ -22,6 +22,26 @@ const MOBILE_MIN_H = 1;
 const MOBILE_MAX_W = 12;
 const MOBILE_MAX_H = 3;
 
+// Human-friendly size labels for end users (raw W × H remains in DevPanel)
+function formatWidgetSizeLabel(w, h, isMobile) {
+    const cols = Number(w) || (isMobile ? 6 : 3);
+    const rows = Number(h) || 2;
+    if (isMobile) {
+        if (rows === 1 && cols <= 6) return 'Mini';
+        if (rows === 1) return 'Strip';
+        if (cols <= 6 && rows === 2) return 'Square';
+        if (cols <= 6) return 'Tall';
+        if (rows === 2) return 'Wide';
+        return 'Board';
+    }
+    if (rows === 1 && cols <= 4) return 'Mini';
+    if (rows === 1) return 'Strip';
+    if (cols <= 4 && rows === 2) return 'Square';
+    if (cols <= 4) return 'Tall';
+    if (cols <= 8 && rows <= 2) return 'Wide';
+    return 'Board';
+}
+
 // =============================================================================
 // DISCRETE ALLOWED-SIZES CONSTRAINT (Native RGL v2 LayoutConstraint)
 // =============================================================================
@@ -587,14 +607,17 @@ export default function Grid({
         [isEditMode, cancelLongPress, handleResetSingleWidgetSize]
     );
 
-    // Zero-rerender live W × H readout inside the resize veil via direct DOM ref
-    const updateVeilSizeBadge = useCallback((item) => {
-        if (!item?.i) return;
-        const badgeEl = veilSizeRefs.current[String(item.i)];
-        if (badgeEl) {
-            badgeEl.textContent = `${item.w} × ${item.h}`;
-        }
-    }, []);
+    // Zero-rerender live semantic size readout inside the resize veil via direct DOM ref
+    const updateVeilSizeBadge = useCallback(
+        (item) => {
+            if (!item?.i) return;
+            const badgeEl = veilSizeRefs.current[String(item.i)];
+            if (badgeEl) {
+                badgeEl.textContent = formatWidgetSizeLabel(item.w, item.h, isMobileViewport);
+            }
+        },
+        [isMobileViewport]
+    );
 
     const layoutClasses = [
         'layout',
@@ -760,7 +783,7 @@ export default function Grid({
                                                     else delete veilSizeRefs.current[idStr];
                                                 }}
                                             >
-                                                {item.w} × {item.h}
+                                                {formatWidgetSizeLabel(item.w, item.h, isMobileViewport)}
                                             </span>
                                         </div>
 
@@ -806,8 +829,8 @@ export default function Grid({
                                                             height="18"
                                                             viewBox="0 0 24 24"
                                                             fill="none"
-                                                            stroke="var(--color-primary)"
-                                                            strokeWidth="2.4"
+                                                            stroke="var(--color-bg)"
+                                                            strokeWidth="2.5"
                                                             strokeLinecap="round"
                                                             strokeLinejoin="round"
                                                             style={{ pointerEvents: 'none' }}

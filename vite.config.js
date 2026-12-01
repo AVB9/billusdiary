@@ -21,4 +21,29 @@ export default defineConfig({
       '@services': path.resolve(ROOT_DIR, './src/services'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-mui',
+              test: /node_modules[\\/](@mui|@emotion)/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-firebase',
+              test: /node_modules[\\/](firebase|@firebase)/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|react-router|scheduler)/,
+              priority: 15,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

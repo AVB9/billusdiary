@@ -1082,7 +1082,14 @@ export default function SettingsTab({ uid, isActive = true }) {
                                             {isEditing ? (
                                                 <Box
                                                     component="input"
-                                                    type="text"
+                                                    type="search"
+                                                    autoComplete="off"
+                                                    autoCorrect="off"
+                                                    spellCheck={false}
+                                                    enterKeyHint="done"
+                                                    data-lpignore="true"
+                                                    data-1p-ignore="true"
+                                                    data-form-type="other"
                                                     autoFocus
                                                     value={editingThemeName}
                                                     maxLength={28}

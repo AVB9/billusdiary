@@ -209,10 +209,16 @@ function BooknookBody({
                     </Typography>
                     <Box
                         component="input"
-                        type="number"
+                        type="search"
                         inputMode="numeric"
-                        min={0}
-                        max={activeBook.totalPages}
+                        pattern="[0-9]*"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="done"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        data-form-type="other"
                         value={displayedPageVal}
                         aria-label="Current page number"
                         onFocus={onFocusPage}

@@ -10,44 +10,64 @@ import '@tabs/home/hometab.css';
 const IS_TOUCH = typeof window !== 'undefined'
     && window.matchMedia('(pointer: coarse)').matches;
 
-const LOCAL_LAYOUT_KEY = `billu_home_layout_${IS_TOUCH ? 'mobile' : 'desktop'}`;
+const DEVICE_SUFFIX = IS_TOUCH ? 'mobile' : 'desktop';
 
-const readLocalLayout = () => {
+const getLayoutCacheKey = (uid) =>
+    uid ? `billu_home_layout_${uid}_${DEVICE_SUFFIX}` : `billu_home_layout_${DEVICE_SUFFIX}`;
+
+const readCachedLayout = (uid) => {
     try {
-        const cached = JSON.parse(localStorage.getItem(LOCAL_LAYOUT_KEY));
-        return Array.isArray(cached) ? cached : [];
+        const raw = localStorage.getItem(getLayoutCacheKey(uid));
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : null;
     } catch {
-        return [];
+        return null;
+    }
+};
+
+const writeCachedLayout = (uid, layout) => {
+    try {
+        localStorage.setItem(getLayoutCacheKey(uid), JSON.stringify(layout));
+    } catch {
+        // ignore storage quota errors
     }
 };
 
 export default function HomeTab({ uid }) {
+    const [isEditMode, setIsEditMode] = useState(false);
+    const [loadedUid, setLoadedUid] = useState(() => (readCachedLayout(uid) ? uid : null));
+    const [userLayout, setUserLayout] = useState(() => readCachedLayout(uid) || []);
+    const [backupLayout, setBackupLayout] = useState([]);
 
-    const [isEditMode,       setIsEditMode]       = useState(false);
-    const [loadedUid,        setLoadedUid]        = useState(null);
-    const [userLayout,       setUserLayout]       = useState(() => (uid ? [] : readLocalLayout()));
-    const [backupLayout,     setBackupLayout]     = useState([]);
+    const [prevUid, setPrevUid] = useState(uid);
+    if (prevUid !== uid) {
+        setPrevUid(uid);
+        const cached = readCachedLayout(uid);
+        setUserLayout(cached || []);
+        setLoadedUid(cached ? uid : null);
+    }
 
-    const isLoadingLayout = Boolean(uid) && loadedUid !== uid;
+    // Only show skeleton on a true cold first boot with no cached layout
+    const isLoadingLayout = Boolean(uid) && loadedUid !== uid && userLayout.length === 0;
 
     // DevPanel telemetry: tracks which widget is currently tapped
     const [inspectedWidgetId, setInspectedWidgetId] = useState(null);
-    const inspectedWidget = userLayout.find(
-        w => String(w.id) === String(inspectedWidgetId)
-    ) || null;
+    const inspectedWidget =
+        userLayout.find((w) => String(w.id) === String(inspectedWidgetId)) || null;
 
     // =========================================================================
-    // 1. FIREBASE: Load layout on mount (falls back to localStorage for local guest)
+    // 1. FIREBASE: Stale-while-revalidate layout sync (instant paint from cache)
     // =========================================================================
     useEffect(() => {
         if (!uid) return undefined;
         let cancelled = false;
         (async () => {
-            // Passed IS_TOUCH to fetch the correct device layout
             const savedLayout = await getHomeLayout(uid, IS_TOUCH);
             if (cancelled) return;
             setUserLayout(savedLayout);
             setLoadedUid(uid);
+            writeCachedLayout(uid, savedLayout);
         })();
         return () => {
             cancelled = true;
@@ -58,52 +78,42 @@ export default function HomeTab({ uid }) {
     // 2. DEV PANEL: Broadcast selected widget + edit mode state upward
     // =========================================================================
     useEffect(() => {
-        window.dispatchEvent(new CustomEvent('DEV_PANEL_SYNC', {
-            detail: { selectedWidget: inspectedWidget, isEditMode }
-        }));
+        window.dispatchEvent(
+            new CustomEvent('DEV_PANEL_SYNC', {
+                detail: { selectedWidget: inspectedWidget, isEditMode },
+            })
+        );
     }, [inspectedWidget, isEditMode]);
 
     // Dev panel "Enter Edit / Exit Edit" toggle button
     useEffect(() => {
         const handleToggle = () => {
-            setIsEditMode(prev => {
-                if (!prev) setBackupLayout(userLayout); // snapshot before entering
+            setIsEditMode((prev) => {
+                if (!prev) setBackupLayout(userLayout);
                 return !prev;
             });
         };
         window.addEventListener('DEV_PANEL_TOGGLE_EDIT', handleToggle);
         return () => window.removeEventListener('DEV_PANEL_TOGGLE_EDIT', handleToggle);
-    }, [userLayout]); // re-bind on every layout change so snapshot is fresh
+    }, [userLayout]);
 
     // =========================================================================
-    // 3. EDIT MODE CALLBACKS — passed down to Grid, never called directly here
+    // 3. EDIT MODE CALLBACKS
     // =========================================================================
-
-    // Grid calls this with finalLayout when the user clicks "Save"
     const handleSave = async (finalLayout) => {
         setUserLayout(finalLayout);
         setIsEditMode(false);
-        if (!uid) {
-            try {
-                const localKey = `billu_home_layout_${IS_TOUCH ? 'mobile' : 'desktop'}`;
-                localStorage.setItem(localKey, JSON.stringify(finalLayout));
-            } catch {
-                // ignore storage quota errors
-            }
-            return;
-        }
-        // Passed IS_TOUCH to save the layout to the correct device field
+        writeCachedLayout(uid, finalLayout);
+        if (!uid) return;
         await saveHomeLayout(uid, finalLayout, IS_TOUCH);
     };
 
-    // Grid calls this when the user clicks "Cancel"
     const handleCancel = () => {
-        setUserLayout(backupLayout); // revert to pre-edit snapshot
+        setUserLayout(backupLayout);
         setIsEditMode(false);
         setInspectedWidgetId(null);
     };
 
-    // Grid calls this from the empty-state "Edit Widgets" button
     const handleEnterEditMode = () => {
         setBackupLayout(userLayout);
         setIsEditMode(true);
@@ -115,23 +125,11 @@ export default function HomeTab({ uid }) {
     return (
         <div className="app-tab">
             <div className="central-column">
-
-                {/* Greetings is intentionally outside the loading gate — renders instantly */}
                 <Greetings />
 
                 {isLoadingLayout ? (
                     <WorkspaceGridSkeleton />
                 ) : (
-                    /*
-                     * Grid owns everything below this point:
-                     * — EditGridBar (edit mode toolbar)
-                     * — EditGridModal (widget picker)
-                     * — liveLayout draft state
-                     * — RGL physics engine
-                     * — "Enter Edit Mode" button (populated, non-edit state)
-                     *
-                     * HomeTab only owns Firebase load/save and the edit mode flag.
-                     */
                     <Grid
                         userLayout={userLayout}
                         isEditMode={isEditMode}

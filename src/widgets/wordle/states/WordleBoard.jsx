@@ -1,5 +1,5 @@
 // src/widgets/wordle/states/WordleBoard.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { GAME_CONFIG, getLetterStatus } from '../usewordleengine';
@@ -95,9 +95,18 @@ export default function WordleBoard({ guesses = [], currentGuess = '', targetWor
                 cursor: 'text', containerType: 'inline-size'
             }}
         >
-            <input 
-                ref={hiddenInputRef} type="text" autoComplete="off" autoCorrect="off" 
-                autoCapitalize="characters" spellCheck="false" defaultValue=" " 
+            <input
+                ref={hiddenInputRef}
+                type="search"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="characters"
+                spellCheck="false"
+                enterKeyHint="enter"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="other"
+                defaultValue=" "
                 onInput={handleInput} onKeyDown={handleInputKeyDown}
                 onBlur={() => setIsBoardActive(false)} onFocus={() => setIsBoardActive(true)}
                 style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', width: '1px', height: '1px', top: 0, left: 0 }}
