@@ -345,8 +345,11 @@
     transform: scale(0.965) !important;
 }
 
-/* Extra lift while actively dragging (reuses the single accent focus ring) */
+/* Extra lift while actively dragging (reuses the single accent focus ring and never dims) */
+.layout.has-selection .react-grid-item.react-draggable-dragging .widget-glass-wrapper,
 .react-grid-item.react-draggable-dragging:not(.resizing) .widget-glass-wrapper {
+    opacity: 1 !important;
+    filter: none !important;
     transform: scale(1.032) !important;
     box-shadow:
         0 0 0 2px var(--color-primary),

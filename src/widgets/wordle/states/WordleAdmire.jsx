@@ -1,5 +1,4 @@
 // src/widgets/wordle/state/WordleAdmire.jsx
-import React from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { GAME_CONFIG, getLetterStatus } from '../usewordleengine';

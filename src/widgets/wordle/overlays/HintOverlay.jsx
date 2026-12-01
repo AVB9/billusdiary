@@ -1,61 +1,57 @@
 // src/widgets/wordle/overlays/HintOverlay.jsx
-import React, { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import OverlayBase from '@widgets/OverlayBase';
 
+const VOWELS = ['A', 'E', 'I', 'O', 'U'];
+
 export default function HintOverlay({ isOpen, onClose, targetWord = '', onRevealAnswer }) {
-    const [revealedVowel, setRevealedVowel] = useState(false);
-    const [revealedConsonant, setRevealedConsonant] = useState(false);
+    const [revealedForWord, setRevealedForWord] = useState({ word: '', vowel: false, consonant: false });
 
-    const [vowel, setVowel] = useState('');
-    const [consonant, setConsonant] = useState('');
-
-    useEffect(() => {
-        if (!targetWord) return;
-        
-        const vowelsList = ['A', 'E', 'I', 'O', 'U'];
+    const { vowel, consonant } = useMemo(() => {
+        if (!targetWord) return { vowel: '', consonant: '' };
         const letters = targetWord.toUpperCase().split('');
-        
-        // 1. Gather ALL vowels and consonants present in the word
-        const availableVowels = letters.filter(char => vowelsList.includes(char));
-        const availableConsonants = letters.filter(char => !vowelsList.includes(char));
-        
-        // 2. Create a deterministic seed by adding up the ASCII values of the word.
-        // This ensures the hint jumps around the word, but remains identical for 
-        // every single player in the world on that specific day!
+        const availableVowels = letters.filter((char) => VOWELS.includes(char));
+        const availableConsonants = letters.filter((char) => !VOWELS.includes(char));
         const seed = letters.reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        
-        // 3. Select a hint using modulo math (safely falling back to '' if none exist)
-        const selectedVowel = availableVowels.length > 0 
-            ? availableVowels[seed % availableVowels.length] 
-            : '';
-            
-        const selectedConsonant = availableConsonants.length > 0 
-            ? availableConsonants[seed % availableConsonants.length] 
-            : '';
-        
-        setVowel(selectedVowel);
-        setConsonant(selectedConsonant);
-        
-        setRevealedVowel(false);
-        setRevealedConsonant(false);
+
+        return {
+            vowel: availableVowels.length > 0 ? availableVowels[seed % availableVowels.length] : '',
+            consonant:
+                availableConsonants.length > 0
+                    ? availableConsonants[seed % availableConsonants.length]
+                    : '',
+        };
     }, [targetWord]);
 
-    const handleRevealVowel = () => setRevealedVowel(true);
-    const handleRevealConsonant = () => setRevealedConsonant(true);
+    const revealedVowel = revealedForWord.word === targetWord && revealedForWord.vowel;
+    const revealedConsonant = revealedForWord.word === targetWord && revealedForWord.consonant;
+
+    const handleRevealVowel = () =>
+        setRevealedForWord((prev) => ({
+            word: targetWord,
+            vowel: true,
+            consonant: prev.word === targetWord ? prev.consonant : false,
+        }));
+
+    const handleRevealConsonant = () =>
+        setRevealedForWord((prev) => ({
+            word: targetWord,
+            vowel: prev.word === targetWord ? prev.vowel : false,
+            consonant: true,
+        }));
 
     return (
         <OverlayBase title="HINT" isOpen={isOpen} onClose={onClose}>
             <Box sx={{ display: 'flex', gap: 2, width: '100%', mb: 2 }}>
-                
                 <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <Box 
+                    <Box
                         onClick={handleRevealVowel}
-                        sx={{ 
-                            aspectRatio: '1/1', 
-                            border: '1px solid var(--color-glass-border)', 
+                        sx={{
+                            aspectRatio: '1/1',
+                            border: '1px solid var(--color-glass-border)',
                             borderRadius: 'var(--rad-sm)',
                             display: 'flex',
                             alignItems: 'center',
@@ -65,67 +61,84 @@ export default function HintOverlay({ isOpen, onClose, targetWord = '', onReveal
                             '@keyframes hintFlip': {
                                 '0%': { transform: 'rotateX(0deg)' },
                                 '50%': { transform: 'rotateX(90deg)' },
-                                '100%': { transform: 'rotateX(0deg)' }
-                            }
+                                '100%': { transform: 'rotateX(0deg)' },
+                            },
                         }}
                     >
-                        <Typography sx={{ 
-                            fontSize: '1.5rem', 
-                            fontWeight: 'bold', 
-                            color: 'var(--color-text)',
-                            opacity: revealedVowel ? 1 : 0,
-                            transition: 'opacity 0.2s',
-                            transitionDelay: '0.2s' 
-                        }}>
+                        <Typography
+                            sx={{
+                                fontSize: '1.5rem',
+                                fontWeight: 'bold',
+                                color: 'var(--color-text)',
+                                opacity: revealedVowel ? 1 : 0,
+                                transition: 'opacity 0.2s',
+                                transitionDelay: '0.2s',
+                            }}
+                        >
                             {vowel}
                         </Typography>
                     </Box>
-                    <Typography sx={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', textAlign: 'center', fontWeight: 'bold' }}>
+                    <Typography
+                        sx={{
+                            fontSize: '0.65rem',
+                            color: 'var(--color-text-muted)',
+                            textAlign: 'center',
+                            fontWeight: 'bold',
+                        }}
+                    >
                         VOWEL
                     </Typography>
                 </Box>
 
                 <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <Box 
+                    <Box
                         onClick={handleRevealConsonant}
-                        sx={{ 
-                            aspectRatio: '1/1', 
-                            border: '1px solid var(--color-glass-border)', 
+                        sx={{
+                            aspectRatio: '1/1',
+                            border: '1px solid var(--color-glass-border)',
                             borderRadius: 'var(--rad-sm)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             cursor: revealedConsonant ? 'default' : 'pointer',
-                            animation: revealedConsonant ? 'hintFlip 0.4s ease forwards' : 'none'
+                            animation: revealedConsonant ? 'hintFlip 0.4s ease forwards' : 'none',
                         }}
                     >
-                        <Typography sx={{ 
-                            fontSize: '1.5rem', 
-                            fontWeight: 'bold', 
-                            color: 'var(--color-text)',
-                            opacity: revealedConsonant ? 1 : 0,
-                            transition: 'opacity 0.2s',
-                            transitionDelay: '0.2s'
-                        }}>
+                        <Typography
+                            sx={{
+                                fontSize: '1.5rem',
+                                fontWeight: 'bold',
+                                color: 'var(--color-text)',
+                                opacity: revealedConsonant ? 1 : 0,
+                                transition: 'opacity 0.2s',
+                                transitionDelay: '0.2s',
+                            }}
+                        >
                             {consonant}
                         </Typography>
                     </Box>
-                    <Typography sx={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', textAlign: 'center', fontWeight: 'bold' }}>
+                    <Typography
+                        sx={{
+                            fontSize: '0.65rem',
+                            color: 'var(--color-text-muted)',
+                            textAlign: 'center',
+                            fontWeight: 'bold',
+                        }}
+                    >
                         CONSONANT
                     </Typography>
                 </Box>
-
             </Box>
 
-            <Button 
-                variant="outlined" 
+            <Button
+                variant="outlined"
                 onClick={onRevealAnswer}
-                sx={{ 
-                    width: '100%', 
-                    borderColor: 'var(--color-glass-border)', 
+                sx={{
+                    width: '100%',
+                    borderColor: 'var(--color-glass-border)',
                     color: 'var(--color-text-muted)',
                     borderRadius: 'var(--rad-sm)',
-                    textTransform: 'none'
+                    textTransform: 'none',
                 }}
             >
                 Reveal Answer

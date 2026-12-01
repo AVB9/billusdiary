@@ -202,7 +202,17 @@ function HabitsBody({ habits, doneCount, todayKey, onToggle, onOpenModal }) {
                 </PillButton>
             </Box>
 
-            <Stack spacing={0.7} className="billu-scroll" sx={{ flex: 1, minHeight: 0, pr: 0.25 }}>
+            <Stack
+                spacing={0.7}
+                className="billu-scroll"
+                sx={{
+                    flex: 1,
+                    minHeight: 0,
+                    pr: 0.25,
+                    overscrollBehaviorY: 'auto !important',
+                    touchAction: 'auto !important',
+                }}
+            >
                 {habits.map((habit) => {
                     const isDone = Boolean(habit.history?.[todayKey]);
                     const streak = computeStreak(habit.history, todayKey);

@@ -1,5 +1,5 @@
 //.src/components/modals/ModalOverlay.jsx
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
 export default function ModalOverlay({ children, isOpen, onClose }) {

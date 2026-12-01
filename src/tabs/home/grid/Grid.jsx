@@ -4,6 +4,7 @@ import GridLayout from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import Button from '@mui/material/Button';
+import { PillButton } from '@ui/Button';
 import { WIDGET_DICTIONARY } from '@widgets/WidgetRegistry';
 import { GlassSkeleton } from '@ui/Skeleton';
 import EditGridBar from './EditGridBar';
@@ -177,15 +178,14 @@ export default function Grid({
     const initialLoadDone = useRef(false);
     const guardIdRef = useRef(null);
     const handleTapRef = useRef({ x: 0, y: 0, id: null, lastTapAt: 0, lastTapId: null });
-    const longPressRef = useRef({ timer: null, x: 0, y: 0, id: null });
+    const longPressRef = useRef({ timer: null, pressVisualTimer: null, x: 0, y: 0, id: null });
     const veilSizeRefs = useRef({});
     const lastResizeDimsRef = useRef({ w: null, h: null });
 
     const cancelLongPress = useCallback(() => {
-        if (longPressRef.current.timer) {
-            clearTimeout(longPressRef.current.timer);
-        }
-        longPressRef.current = { timer: null, x: 0, y: 0, id: null };
+        if (longPressRef.current.timer) clearTimeout(longPressRef.current.timer);
+        if (longPressRef.current.pressVisualTimer) clearTimeout(longPressRef.current.pressVisualTimer);
+        longPressRef.current = { timer: null, pressVisualTimer: null, x: 0, y: 0, id: null };
         setPressingWidgetId(null);
     }, []);
 
@@ -518,11 +518,11 @@ export default function Grid({
                 if (!IS_TOUCH || widgetCfg?.usesLongPress) return;
                 if (e.target.closest('input, textarea, button, a, [contenteditable="true"]')) return;
                 cancelLongPress();
-                setPressingWidgetId(idStr);
                 const startX = e.clientX;
                 const startY = e.clientY;
+                const pressVisualTimer = setTimeout(() => setPressingWidgetId(idStr), 150);
                 const timer = setTimeout(() => {
-                    longPressRef.current = { timer: null, x: 0, y: 0, id: null };
+                    longPressRef.current = { timer: null, pressVisualTimer: null, x: 0, y: 0, id: null };
                     setPressingWidgetId(null);
                     if (typeof navigator !== 'undefined' && navigator.vibrate) {
                         navigator.vibrate(28);
@@ -530,7 +530,7 @@ export default function Grid({
                     onEnterEditMode();
                     setActiveWidgetId(idStr);
                 }, 450);
-                longPressRef.current = { timer, x: startX, y: startY, id: idStr };
+                longPressRef.current = { timer, pressVisualTimer, x: startX, y: startY, id: idStr };
                 return;
             }
             if (!IS_TOUCH) {
@@ -553,18 +553,18 @@ export default function Grid({
             }
             // Stationary 360ms long-press anywhere on widget body selects it without blocking scroll
             handleTapRef.current = { ...handleTapRef.current, x: 0, y: 0, id: null };
-            setPressingWidgetId(idStr);
             const startX = e.clientX;
             const startY = e.clientY;
+            const pressVisualTimer = setTimeout(() => setPressingWidgetId(idStr), 140);
             const timer = setTimeout(() => {
-                longPressRef.current = { timer: null, x: 0, y: 0, id: null };
+                longPressRef.current = { timer: null, pressVisualTimer: null, x: 0, y: 0, id: null };
                 setPressingWidgetId(null);
                 if (typeof navigator !== 'undefined' && navigator.vibrate) {
                     navigator.vibrate(22);
                 }
                 setActiveWidgetId(idStr);
             }, 360);
-            longPressRef.current = { timer, x: startX, y: startY, id: idStr };
+            longPressRef.current = { timer, pressVisualTimer, x: startX, y: startY, id: idStr };
         },
         [isEditMode, cancelLongPress, onEnterEditMode]
     );
@@ -698,8 +698,9 @@ export default function Grid({
                         dragConfig={dragConfig}
                         resizeConfig={resizeConfig}
                         onLayoutChange={handleRglLayoutChange}
-                        onDragStart={() => {
+                        onDragStart={(_layout, _oldItem, newItem) => {
                             cancelLongPress();
+                            if (newItem?.i) setActiveWidgetId(String(newItem.i));
                             setIsDraggingGlobal(true);
                         }}
                         onDragStop={(_layout, _oldItem, newItem) => {
@@ -881,25 +882,9 @@ export default function Grid({
 
             {validItems.length > 0 && !isEditMode && (
                 <div style={{ display: 'flex', justifyContent: 'center', marginTop: '36px' }}>
-                    <button
-                        type="button"
-                        onClick={onEnterEditMode}
-                        style={{
-                            padding: '10px 22px',
-                            background: 'var(--color-glass-bg)',
-                            backdropFilter: 'var(--blur-glass)',
-                            WebkitBackdropFilter: 'var(--blur-glass)',
-                            border: '1px solid var(--color-glass-border)',
-                            color: 'var(--color-text-muted)',
-                            borderRadius: 'var(--rad-pill)',
-                            cursor: 'pointer',
-                            fontSize: '0.82rem',
-                            fontWeight: 600,
-                            transition: 'var(--trans-fast)',
-                        }}
-                    >
+                    <PillButton variant="neutral" size="md" onClick={onEnterEditMode}>
                         Edit Home Layout
-                    </button>
+                    </PillButton>
                 </div>
             )}
 

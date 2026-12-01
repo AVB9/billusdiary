@@ -1,5 +1,4 @@
 // src/components/ui/PillTray.jsx
-import React from 'react';
 import Box from '@mui/material/Box';
 
 export default function PillTray({ children, layout = 'brick' }) {

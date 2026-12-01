@@ -58,8 +58,8 @@ export const getSaveDataForDate = (dateStr) => {
     if (saved) {
         try { 
             return JSON.parse(saved); 
-        } catch (e) { 
-            return null; 
+        } catch {
+            return null;
         }
     }
     return null;
@@ -101,7 +101,7 @@ export const getGlobalWordleStats = () => {
                         playedDates.push({ date: puzzleDate, won: isLegitWin });
                     }
                 }
-            } catch (e) {
+            } catch {
                 continue;
             }
         }
@@ -195,8 +195,8 @@ export default function useWordleEngine(isActive, dateStr) {
             
             if (res.status === 404) return false; 
             return true; 
-        } catch (e) {
-            return false; 
+        } catch {
+            return false;
         }
     };
 

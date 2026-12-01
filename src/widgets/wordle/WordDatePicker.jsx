@@ -1,5 +1,5 @@
 // src/widgets/wordle/WordDatePicker.jsx
-import React, { useState, useRef } from 'react';
+import { useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import GlassPanel from '@components/ui/GlassPanel';
@@ -10,7 +10,7 @@ import { DatePicker as MuiDatePicker } from '@mui/x-date-pickers/DatePicker';
 
 export default function WordDatePicker({ value, onChange, disableFuture, getWordForDate }) {
     const [open, setOpen] = useState(false);
-    const containerRef = useRef(null);
+    const [anchorEl, setAnchorEl] = useState(null);
 
     // Timezone-proof parsing
     const parseLocal = (val) => {
@@ -60,7 +60,7 @@ export default function WordDatePicker({ value, onChange, disableFuture, getWord
     };
 
     return (
-        <div ref={containerRef} style={{ position: 'relative', width: 'fit-content' }}>
+        <div ref={setAnchorEl} style={{ position: 'relative', width: 'fit-content' }}>
             <style>
                 {`.glass-date-arrow { background: transparent; border: none; padding: 0 4px; margin: 0; color: var(--color-text-main, #FFFFFF); font-size: 1.6rem; cursor: pointer; transition: color 0.15s ease; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transform: translateY(-2px); } .glass-date-arrow:hover:not(:disabled) { color: var(--color-primary, #EF4444); } .glass-date-arrow:disabled { color: var(--color-text-muted, rgba(255,255,255,0.4)); cursor: default; }`}
             </style>
@@ -83,7 +83,7 @@ export default function WordDatePicker({ value, onChange, disableFuture, getWord
                     disableFuture={disableFuture}
                     slotProps={{
                         textField: { sx: { position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' } },
-                        popper: { anchorEl: containerRef.current, sx: { zIndex: 10000 } },
+                        popper: { anchorEl, sx: { zIndex: 10000 } },
                         desktopPaper: {
                             className: 'glass-panel', 
                             sx: {

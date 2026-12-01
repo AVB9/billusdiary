@@ -40,19 +40,21 @@ function CircularProgressRing({ percent, size = 66, strokeWidth = 6, done, total
                     stroke="color-mix(in srgb, var(--color-text) 14%, transparent)"
                     strokeWidth={strokeWidth}
                 />
-                <circle
-                    cx={size / 2}
-                    cy={size / 2}
-                    r={radius}
-                    fill="none"
-                    stroke="url(#todoRingGrad)"
-                    strokeWidth={strokeWidth}
-                    strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={offset}
-                    transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                    style={{ transition: 'stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1)' }}
-                />
+                {percent > 0 && (
+                    <circle
+                        cx={size / 2}
+                        cy={size / 2}
+                        r={radius}
+                        fill="none"
+                        stroke="url(#todoRingGrad)"
+                        strokeWidth={strokeWidth}
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={offset}
+                        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+                        style={{ transition: 'stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1)' }}
+                    />
+                )}
             </svg>
             <Box
                 sx={{

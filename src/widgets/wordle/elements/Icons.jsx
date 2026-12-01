@@ -1,5 +1,4 @@
 // src/widgets/wordle/elements/Icons.jsx
-import React from 'react';
 
 // Room/Multiplayer Icon
 export const Room = (props) => (

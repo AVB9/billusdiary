@@ -1,10 +1,22 @@
-// src/widgets/wordle/state/WordleStats.jsx
-import React, { useState } from 'react';
+// src/widgets/wordle/states/WordleStats.jsx
+import { useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import WordDatePicker from '../WordDatePicker';
-// THE FIX 1: Import GAME_CONFIG
 import { getWordForDateStr, getSaveDataForDate, getGlobalWordleStats, getLocalYYYYMMDD, GAME_CONFIG } from '../usewordleengine';
+
+function StatBlock({ value, label }) {
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, gap: 0.5 }}>
+            <Typography sx={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--color-text)', lineHeight: 1 }}>
+                {value}
+            </Typography>
+            <Typography sx={{ fontSize: '0.6rem', fontWeight: 800, color: 'var(--color-text-muted)', textTransform: 'uppercase', textAlign: 'center', letterSpacing: '0.5px' }}>
+                {label}
+            </Typography>
+        </Box>
+    );
+}
 
 export default function WordleStats() {
     const [viewDateStr, setViewDateStr] = useState(getLocalYYYYMMDD());
@@ -41,16 +53,7 @@ export default function WordleStats() {
         dailyStatColor = 'var(--color-text-muted)';
     }
 
-    const StatBlock = ({ value, label }) => (
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, gap: 0.5 }}>
-            <Typography sx={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--color-text)', lineHeight: 1 }}>
-                {value}
-            </Typography>
-            <Typography sx={{ fontSize: '0.6rem', fontWeight: 800, color: 'var(--color-text-muted)', textTransform: 'uppercase', textAlign: 'center', letterSpacing: '0.5px' }}>
-                {label}
-            </Typography>
-        </Box>
-    );
+
 
     const maxDistribution = Math.max(...globalStats.distribution, 1);
 

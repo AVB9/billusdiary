@@ -1,5 +1,4 @@
 // src/components/ui/Icons.jsx
-import React from 'react';
 
 // Journal
 export const Journal = (props) => (
