@@ -26,7 +26,7 @@ export function BilluPawIcon({ size = 20, color = 'var(--color-primary)', style 
 }
 
 /**
- * Iconic Billu reading-a-book SVG with separate cat body (--color-text)
+ * Billu reading-a-book SVG with separate cat body (--color-text)
  * and accent paw (--color-primary).
  */
 export default function BilluLogo({ size = 48, showPawOnly = false, style = {} }) {
