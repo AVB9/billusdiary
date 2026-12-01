@@ -57,6 +57,9 @@ const calendarSx = {
         borderRadius: 'var(--rad-circle)',
         transition: 'background-color 0.16s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1)',
         '&:hover': { backgroundColor: 'transparent' },
+        '&:focus': {
+            backgroundColor: 'color-mix(in srgb, var(--color-primary) 18%, transparent)',
+        },
         '@media (hover: hover) and (pointer: fine)': {
             '&:hover': { backgroundColor: 'var(--color-glass-white)' },
         },
@@ -65,13 +68,13 @@ const calendarSx = {
         },
     },
     '& .MuiPickersDay-today:not(.Mui-selected)': {
-        border: '1.5px solid var(--color-primary)',
-        color: 'var(--color-primary)',
+        border: '1.5px solid var(--color-primary) !important',
+        color: 'var(--color-primary) !important',
         fontWeight: 800,
     },
-    '& .MuiPickersDay-root.Mui-selected': {
+    '& .MuiPickersDay-root.Mui-selected, & .MuiPickersDay-root.Mui-selected:hover, & .MuiPickersDay-root.Mui-selected:focus': {
         backgroundColor: 'var(--color-primary) !important',
-        color: 'var(--color-text) !important',
+        color: 'var(--color-bg) !important',
         fontWeight: 900,
         boxShadow: '0 4px 14px color-mix(in srgb, var(--color-primary) 42%, transparent)',
     },
@@ -79,16 +82,19 @@ const calendarSx = {
         color: 'var(--color-text-muted)',
         opacity: 0.35,
     },
-    '& .MuiPickersYear-yearButton, & .MuiPickersMonth-monthButton': {
+    '& .MuiPickersYear-yearButton, & .MuiPickersMonth-monthButton, & .MuiYearCalendar-button, & .MuiMonthCalendar-button': {
         color: 'var(--color-text)',
         fontWeight: 700,
         borderRadius: 'var(--rad-pill)',
+        '&:focus': {
+            backgroundColor: 'color-mix(in srgb, var(--color-primary) 18%, transparent)',
+        },
         '@media (hover: hover) and (pointer: fine)': {
             '&:hover': { backgroundColor: 'var(--color-glass-white)' },
         },
-        '&.Mui-selected': {
+        '&.Mui-selected, &.Mui-selected:hover, &.Mui-selected:focus': {
             backgroundColor: 'var(--color-primary) !important',
-            color: 'var(--color-text) !important',
+            color: 'var(--color-bg) !important',
         },
     },
 };

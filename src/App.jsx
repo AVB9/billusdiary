@@ -14,6 +14,7 @@ import { TAB_REGISTRY } from '@tabs/TabRegistry';
 const WordleStandalone = lazy(() => import('@widgets/wordle/Wordle'));
 const BillusBlog = lazy(() => import('@/blog/BillusBlog'));
 const BillusBlogPost = lazy(() => import('@/blog/BillusBlogPost'));
+const DevelopersPage = lazy(() => import('@/developers/DevelopersPage'));
 
 const LOCAL_GUEST_USER = {
     uid: null,
@@ -181,6 +182,7 @@ export default function App() {
                     <Route path="/wordle" element={<WordleStandalone user={activeUser} />} />
                     <Route path="/billusblog" element={<BillusBlog />} />
                     <Route path="/billusblog/:slug" element={<BillusBlogPost />} />
+                    <Route path="/developers" element={<DevelopersPage />} />
                 </Routes>
             </Suspense>
         </UserDataProvider>

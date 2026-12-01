@@ -22,14 +22,6 @@ export default function BillusBlog() {
     const [railState, setRailState] = useState({ litIndex: 0, fillProgress: 0 });
     const searchInputRef = useRef(null);
 
-    const allTags = useMemo(() => {
-        const set = new Set();
-        for (const p of BILLU_BLOG_POSTS) {
-            for (const t of p.tags || []) set.add(t);
-        }
-        return Array.from(set);
-    }, []);
-
     const displayedPosts = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
         if (!q) return BILLU_BLOG_POSTS;
@@ -113,12 +105,9 @@ export default function BillusBlog() {
                                         Open Diary
                                     </PillButton>
                                 </Link>
-                                <Link
-                                    to="/billusblog/widget-developer-guide"
-                                    style={{ textDecoration: 'none' }}
-                                >
+                                <Link to="/developers" style={{ textDecoration: 'none' }}>
                                     <PillButton variant="tint" size="md">
-                                        Widget Dev Guide
+                                        Developers
                                     </PillButton>
                                 </Link>
                                 <a
@@ -135,24 +124,8 @@ export default function BillusBlog() {
                         </div>
 
                         {/* Replaces portfolio index.log with the iconic Billu reading cat SVG */}
-                        <aside className="billu-blog-cat-showcase" aria-label="Billu mascot and topics">
-                            <BilluLogo size={118} style={{ position: 'relative', zIndex: 1 }} />
-                            <div className="billu-blog-topics" aria-label="Filter by topic">
-                                {allTags.map((tag) => {
-                                    const active =
-                                        searchQuery.trim().toLowerCase() === tag.toLowerCase();
-                                    return (
-                                        <button
-                                            key={tag}
-                                            type="button"
-                                            className={`billu-blog-topic-pill ${active ? 'is-active' : ''}`}
-                                            onClick={() => setSearchQuery(active ? '' : tag)}
-                                        >
-                                            {tag}
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                        <aside className="billu-blog-cat-showcase" aria-label="Billu mascot">
+                            <BilluLogo size={126} style={{ position: 'relative', zIndex: 1 }} />
                         </aside>
                     </header>
 
