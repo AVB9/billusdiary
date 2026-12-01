@@ -163,6 +163,7 @@ export default function SettingsTab({ uid, isActive = true }) {
         savedThemes,
         previewColor,
         previewFrost,
+        previewWidgetGap,
         uploadBgImage,
         removeBgImage,
         saveTheme,
@@ -200,13 +201,15 @@ export default function SettingsTab({ uid, isActive = true }) {
     const avatarInitial = (savedDisplayName || 'B').trim().charAt(0).toUpperCase();
     const activePreset = detectActivePreset(theme, autoPalette, Boolean(bgImage));
     const frostValue = theme.bgFrost ?? DEFAULT_THEME.bgFrost;
+    const widgetGapValue = theme.widgetGap ?? DEFAULT_THEME.widgetGap;
 
     const matchingSavedTheme = savedThemes.find(
         (t) =>
             t.primary?.toLowerCase() === theme.primary?.toLowerCase() &&
             t.bg?.toLowerCase() === theme.bg?.toLowerCase() &&
             t.text?.toLowerCase() === theme.text?.toLowerCase() &&
-            (t.bgFrost ?? DEFAULT_THEME.bgFrost) === frostValue
+            (t.bgFrost ?? DEFAULT_THEME.bgFrost) === frostValue &&
+            (t.widgetGap ?? DEFAULT_THEME.widgetGap) === widgetGapValue
     );
 
     const handleSaveDisplayName = async () => {
@@ -841,43 +844,69 @@ export default function SettingsTab({ uid, isActive = true }) {
 
                             <Divider sx={styles.rowDivider} />
 
-                            {/* WIDGET GAP SLIDER (6px – 20px, default 10px) */}
+                            {/* WIDGET GAP SLIDER WITH REAL-TIME 2-WIDGET CLOSE-UP PREVIEW (saved in theme) */}
                             <Box sx={{ px: '16px', py: '12px' }}>
                                 <Box
                                     sx={{
                                         display: 'flex',
                                         justifyContent: 'space-between',
                                         alignItems: 'center',
-                                        mb: 0.5,
+                                        gap: 1.5,
+                                        mb: 0.75,
                                     }}
                                 >
                                     <Typography sx={styles.rowLabel}>Widget Gap</Typography>
-                                    <Typography
+
+                                    {/* Live 4-side faded close-up of 2 frosted widgets showing exact gap */}
+                                    <Box
+                                        aria-label={`Widget gap preview ${widgetGapValue}px`}
                                         sx={{
-                                            fontSize: '0.82rem',
-                                            fontWeight: 700,
-                                            color: 'var(--color-text-muted)',
-                                            fontVariantNumeric: 'tabular-nums',
+                                            position: 'relative',
+                                            width: '104px',
+                                            height: '36px',
+                                            overflow: 'hidden',
+                                            display: 'flex',
+                                            alignItems: 'stretch',
+                                            justifyContent: 'center',
+                                            gap: `${widgetGapValue}px`,
+                                            flexShrink: 0,
+                                            maskImage:
+                                                'radial-gradient(ellipse 68% 72% at 50% 50%, black 46%, transparent 100%)',
+                                            WebkitMaskImage:
+                                                'radial-gradient(ellipse 68% 72% at 50% 50%, black 46%, transparent 100%)',
                                         }}
                                     >
-                                        {profile.preferences.widgetGap ?? 10}px
-                                    </Typography>
+                                        <Box
+                                            sx={{
+                                                flex: '0 0 56px',
+                                                height: '44px',
+                                                mt: '-4px',
+                                                borderRadius: '10px',
+                                                background:
+                                                    'color-mix(in srgb, var(--glass-ink) 14%, var(--color-surface))',
+                                                border: '1px solid color-mix(in srgb, var(--color-primary) 55%, var(--color-glass-white))',
+                                            }}
+                                        />
+                                        <Box
+                                            sx={{
+                                                flex: '0 0 56px',
+                                                height: '44px',
+                                                mt: '-4px',
+                                                borderRadius: '10px',
+                                                background:
+                                                    'color-mix(in srgb, var(--glass-ink) 14%, var(--color-surface))',
+                                                border: '1px solid color-mix(in srgb, var(--color-primary) 55%, var(--color-glass-white))',
+                                            }}
+                                        />
+                                    </Box>
                                 </Box>
                                 <Slider
                                     aria-label="Home widget gap"
-                                    min={6}
-                                    max={20}
-                                    step={2}
-                                    value={profile.preferences.widgetGap ?? 10}
-                                    onChange={(_, val) => {
-                                        const nextGap = Number(val);
-                                        try {
-                                            localStorage.setItem('billu_widget_gap', String(nextGap));
-                                        } catch {
-                                            // ignore storage quota
-                                        }
-                                        handlePreferenceToggle('widgetGap', nextGap);
-                                    }}
+                                    min={4}
+                                    max={24}
+                                    step={1}
+                                    value={widgetGapValue}
+                                    onChange={(_, val) => previewWidgetGap(val)}
                                     sx={{
                                         color: 'var(--color-primary)',
                                         py: 1,

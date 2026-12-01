@@ -9,10 +9,12 @@ export const DEFAULT_THEME = {
     bg: '#0a0a0a',
     text: '#ffffff',
     bgFrost: 14,
+    widgetGap: 10,
 };
 
 export const BG_IMAGE_STORAGE_KEY = 'billu_bg_image_v1';
 export const BG_IMAGE_EVENT = 'BILLU_BG_IMAGE_UPDATED';
+export const THEME_UPDATED_EVENT = 'BILLU_THEME_UPDATED';
 export const CACHED_THEME_STORAGE_KEY = 'billu_cached_theme_v1';
 
 export function getCachedTheme() {
@@ -27,6 +29,10 @@ export function getCachedTheme() {
                 bg: parsed.bg || DEFAULT_THEME.bg,
                 text: parsed.text || DEFAULT_THEME.text,
                 bgFrost: typeof parsed.bgFrost === 'number' ? parsed.bgFrost : DEFAULT_THEME.bgFrost,
+                widgetGap:
+                    typeof parsed.widgetGap === 'number' && Number.isFinite(parsed.widgetGap)
+                        ? Math.min(24, Math.max(4, Math.round(parsed.widgetGap)))
+                        : DEFAULT_THEME.widgetGap,
             };
         }
         return null;
@@ -140,6 +146,10 @@ export function normalizeUserProfile(rawData = {}) {
         typeof rawTheme.bgFrost === 'number' && Number.isFinite(rawTheme.bgFrost)
             ? Math.min(36, Math.max(0, Math.round(rawTheme.bgFrost)))
             : DEFAULT_THEME.bgFrost;
+    const parsedGap =
+        typeof rawTheme.widgetGap === 'number' && Number.isFinite(rawTheme.widgetGap)
+            ? Math.min(24, Math.max(4, Math.round(rawTheme.widgetGap)))
+            : DEFAULT_THEME.widgetGap;
 
     return {
         displayName: rawDisplayName,
@@ -148,6 +158,7 @@ export function normalizeUserProfile(rawData = {}) {
             bg: typeof rawTheme.bg === 'string' && rawTheme.bg ? rawTheme.bg : DEFAULT_THEME.bg,
             text: typeof rawTheme.text === 'string' && rawTheme.text ? rawTheme.text : DEFAULT_THEME.text,
             bgFrost: parsedFrost,
+            widgetGap: parsedGap,
         },
         preferences: {
             touchPaws:
@@ -266,24 +277,32 @@ export function applyThemeToDOM(theme) {
         if (metaTheme) metaTheme.setAttribute('content', theme.bg);
     }
     if (theme.text) root.style.setProperty('--color-text', theme.text);
-    if (typeof theme.bgFrost === 'number' && Number.isFinite(theme.bgFrost)) {
-        root.style.setProperty('--bg-frost', `${Math.min(36, Math.max(0, Math.round(theme.bgFrost)))}px`);
-    }
+    const cleanFrost =
+        typeof theme.bgFrost === 'number' && Number.isFinite(theme.bgFrost)
+            ? Math.min(36, Math.max(0, Math.round(theme.bgFrost)))
+            : DEFAULT_THEME.bgFrost;
+    const cleanGap =
+        typeof theme.widgetGap === 'number' && Number.isFinite(theme.widgetGap)
+            ? Math.min(24, Math.max(4, Math.round(theme.widgetGap)))
+            : DEFAULT_THEME.widgetGap;
+
+    root.style.setProperty('--bg-frost', `${cleanFrost}px`);
+    root.style.setProperty('--widget-gap', `${cleanGap}px`);
+
+    const payload = {
+        primary: theme.primary || DEFAULT_THEME.primary,
+        bg: theme.bg || DEFAULT_THEME.bg,
+        text: theme.text || DEFAULT_THEME.text,
+        bgFrost: cleanFrost,
+        widgetGap: cleanGap,
+    };
     try {
-        localStorage.setItem(
-            CACHED_THEME_STORAGE_KEY,
-            JSON.stringify({
-                primary: theme.primary || DEFAULT_THEME.primary,
-                bg: theme.bg || DEFAULT_THEME.bg,
-                text: theme.text || DEFAULT_THEME.text,
-                bgFrost:
-                    typeof theme.bgFrost === 'number' && Number.isFinite(theme.bgFrost)
-                        ? Math.min(36, Math.max(0, Math.round(theme.bgFrost)))
-                        : DEFAULT_THEME.bgFrost,
-            })
-        );
+        localStorage.setItem(CACHED_THEME_STORAGE_KEY, JSON.stringify(payload));
     } catch {
         // ignore storage errors
+    }
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(THEME_UPDATED_EVENT, { detail: payload }));
     }
 }
 
@@ -365,11 +384,17 @@ export async function saveUserTheme(uid, theme) {
         typeof rawFrost === 'number' && Number.isFinite(rawFrost)
             ? Math.min(36, Math.max(0, Math.round(rawFrost)))
             : DEFAULT_THEME.bgFrost;
+    const rawGap = theme?.widgetGap;
+    const widgetGap =
+        typeof rawGap === 'number' && Number.isFinite(rawGap)
+            ? Math.min(24, Math.max(4, Math.round(rawGap)))
+            : DEFAULT_THEME.widgetGap;
     const cleanTheme = {
         primary: theme?.primary || DEFAULT_THEME.primary,
         bg: theme?.bg || DEFAULT_THEME.bg,
         text: theme?.text || DEFAULT_THEME.text,
         bgFrost,
+        widgetGap,
     };
     await updateUserProfile(uid, { theme: cleanTheme });
     return cleanTheme;

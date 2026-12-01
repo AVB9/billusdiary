@@ -1,11 +1,11 @@
 // src/tabs/home/grid/Grid.jsx
-import React, { useState, useEffect, useRef, useMemo, useCallback, useContext, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
 import GridLayout from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import Button from '@mui/material/Button';
 import { PillButton } from '@ui/Button';
-import { UserDataContext } from '@/hooks/userDataContext';
+import { DEFAULT_THEME, getCachedTheme, THEME_UPDATED_EVENT } from '@services/userdb';
 import { WIDGET_DICTIONARY } from '@widgets/WidgetRegistry';
 import { GlassSkeleton } from '@ui/Skeleton';
 import EditGridBar from './EditGridBar';
@@ -153,17 +153,6 @@ const CornerResizeArc = () => (
 // =============================================================================
 // GRID ENGINE & WORKSPACE MANAGER
 // =============================================================================
-const DEFAULT_WIDGET_GAP = 10;
-
-const readCachedWidgetGap = () => {
-    try {
-        const raw = Number(localStorage.getItem('billu_widget_gap'));
-        return Number.isFinite(raw) && raw >= 6 && raw <= 20 ? raw : DEFAULT_WIDGET_GAP;
-    } catch {
-        return DEFAULT_WIDGET_GAP;
-    }
-};
-
 export default function Grid({
     userLayout = [],
     isEditMode,
@@ -172,12 +161,21 @@ export default function Grid({
     onEnterEditMode,
     setInspectedWidgetId,
 }) {
-    const { profile } = useContext(UserDataContext);
-    const widgetGap =
-        typeof profile?.preferences?.widgetGap === 'number'
-            ? profile.preferences.widgetGap
-            : readCachedWidgetGap();
+    const [widgetGap, setWidgetGap] = useState(
+        () => getCachedTheme()?.widgetGap ?? DEFAULT_THEME.widgetGap
+    );
     const [liveLayout, setLiveLayout] = useState(userLayout);
+
+    useEffect(() => {
+        const onThemeUpdated = (e) => {
+            const nextGap = e.detail?.widgetGap;
+            if (typeof nextGap === 'number' && Number.isFinite(nextGap)) {
+                setWidgetGap(nextGap);
+            }
+        };
+        window.addEventListener(THEME_UPDATED_EVENT, onThemeUpdated);
+        return () => window.removeEventListener(THEME_UPDATED_EVENT, onThemeUpdated);
+    }, []);
     const [layoutMemory, setLayoutMemory] = useState({});
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [activeWidgetId, setActiveWidgetId] = useState(null);

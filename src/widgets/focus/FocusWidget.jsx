@@ -12,6 +12,7 @@ import SleepingCatCanvas from '@layout/SleepingCat';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 import { getTodayKey } from '@/utils/dates';
+import { NO_AUTOFILL_NUMERIC_PROPS } from '@/utils/inputProps';
 
 const WIDGET_KEY = 'focus';
 const DEFAULT_DATA = { totalSeconds: 0, todayKey: '', todaySeconds: 0 };
@@ -35,8 +36,13 @@ function formatClock(date) {
 }
 
 function formatTimer(totalSeconds) {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
+    const safe = Math.max(0, totalSeconds);
+    const hours = Math.floor(safe / 3600);
+    const mins = Math.floor((safe % 3600) / 60);
+    const secs = safe % 60;
+    if (hours > 0) {
+        return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
@@ -57,16 +63,26 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
     const [stageVisible, setStageVisible] = useState(false);
     const [foliageVisible, setFoliageVisible] = useState(false);
     const [isRotated, setIsRotated] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement));
     const [now, setNow] = useState(() => new Date());
-    const [mode, setMode] = useState(initialMode); // 'clock' | '25' | '50'
-    const [secondsLeft, setSecondsLeft] = useState(initialMode === '50' ? 50 * 60 : 25 * 60);
+
+    // Minimal Clock + Pomodoro + Custom Timer state
+    const [mode, setMode] = useState(initialMode); // 'clock' | '25' | '50' | 'custom'
+    const [customMinutes, setCustomMinutes] = useState(15);
+    const [isEditingCustom, setIsEditingCustom] = useState(false);
+    const [customDraft, setCustomDraft] = useState('15');
+    const [totalDuration, setTotalDuration] = useState(
+        initialMode === '50' ? 50 * 60 : 25 * 60
+    );
+    const [secondsLeft, setSecondsLeft] = useState(
+        initialMode === '50' ? 50 * 60 : 25 * 60
+    );
     const [isRunning, setIsRunning] = useState(initialMode !== 'clock');
 
     const wakeLockRef = useRef(null);
     const unflushedSecondsRef = useRef(0);
     const rotateTimerRef = useRef(null);
     const exitingRef = useRef(false);
-    const enteredFullscreenRef = useRef(false);
     const onCommitRef = useRef(onCommitSeconds);
 
     useEffect(() => {
@@ -81,15 +97,15 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         }
     }, []);
 
-    // Two-phase smooth entrance: dark backdrop masks browser fullscreen viewport resize,
-    // then the cat, clock, and botanical canopy glide gently in once layout settles.
+    // Smooth non-abrupt entrance (user opts into browser fullscreen via bottom expand icon)
     useEffect(() => {
-        const raf = requestAnimationFrame(() => setBackdropVisible(true));
-        const stageTimer = window.setTimeout(() => setStageVisible(true), 130);
-        const foliageTimer = window.setTimeout(() => setFoliageVisible(true), 210);
+        const raf = requestAnimationFrame(() => {
+            setBackdropVisible(true);
+            setStageVisible(true);
+        });
+        const foliageTimer = window.setTimeout(() => setFoliageVisible(true), 120);
         return () => {
             cancelAnimationFrame(raf);
-            clearTimeout(stageTimer);
             clearTimeout(foliageTimer);
         };
     }, []);
@@ -105,10 +121,10 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
             if (document.fullscreenElement && document.exitFullscreen) {
                 document.exitFullscreen().catch(() => {});
             }
-        }, 120);
+        }, 110);
         window.setTimeout(() => {
             onExit();
-        }, 300);
+        }, 280);
     }, [flushSession, onExit]);
 
     // Smooth crossfade + foliage glide when toggling portrait <-> landscape
@@ -127,9 +143,20 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         }, 190);
     }, []);
 
+    // Explicit user-controlled Fullscreen toggle (no surprise browser popup on launch)
+    const handleToggleFullscreen = useCallback(() => {
+        if (document.fullscreenElement) {
+            document.exitFullscreen?.().catch(() => {});
+        } else if (document.documentElement.requestFullscreen) {
+            document.documentElement
+                .requestFullscreen({ navigationUI: 'hide' })
+                .catch(() => {});
+        }
+    }, []);
+
     useEffect(() => () => clearTimeout(rotateTimerRef.current), []);
 
-    // Live clock + active focus time accumulator (flushes every 30s)
+    // Live clock + active focus time accumulator (flushes every 30s silently)
     useEffect(() => {
         const id = setInterval(() => {
             setNow(new Date());
@@ -144,7 +171,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         return () => clearInterval(id);
     }, [mode, isRunning, flushSession]);
 
-    // Countdown timer when in 25m / 50m mode
+    // Countdown timer
     useEffect(() => {
         if (!isRunning || mode === 'clock') return undefined;
         const id = setInterval(() => {
@@ -162,7 +189,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         return () => clearInterval(id);
     }, [isRunning, mode]);
 
-    // Body lock, Wake Lock, Escape key, and fullscreen exit sync
+    // Body lock, Wake Lock, Escape key, and fullscreen state sync
     useEffect(() => {
         const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
@@ -177,16 +204,13 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         }
 
         const onFullscreenChange = () => {
-            if (document.fullscreenElement) {
-                enteredFullscreenRef.current = true;
-            } else if (enteredFullscreenRef.current && !exitingRef.current) {
-                // User exited browser fullscreen natively (swipe/Esc) -> exit Focus cleanly
-                handleSmoothExit();
-            }
+            setIsFullscreen(Boolean(document.fullscreenElement));
         };
-
         const onKeyDown = (e) => {
-            if (e.key === 'Escape') handleSmoothExit();
+            if (e.key === 'Escape') {
+                if (isEditingCustom) setIsEditingCustom(false);
+                else handleSmoothExit();
+            }
         };
         const onVisibility = () => {
             if (document.visibilityState === 'hidden') flushSession();
@@ -210,22 +234,87 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                 document.exitFullscreen().catch(() => {});
             }
         };
-    }, [handleSmoothExit, flushSession]);
+    }, [handleSmoothExit, flushSession, isEditingCustom]);
+
+    const applyTimerMinutes = (mins, autoStart = false) => {
+        const clamped = Math.max(1, Math.min(180, Math.round(mins)));
+        const secs = clamped * 60;
+        setTotalDuration(secs);
+        setSecondsLeft(secs);
+        setIsRunning(autoStart);
+    };
 
     const handleSelectMode = (nextMode) => {
+        if (nextMode === 'custom') {
+            setMode('custom');
+            setCustomDraft(String(customMinutes));
+            setIsEditingCustom(true);
+            setIsRunning(false);
+            return;
+        }
+        setIsEditingCustom(false);
         setMode(nextMode);
-        setIsRunning(false);
-        if (nextMode === '25') setSecondsLeft(25 * 60);
-        if (nextMode === '50') setSecondsLeft(50 * 60);
+        if (nextMode === 'clock') {
+            setIsRunning(false);
+        } else if (nextMode === '25') {
+            applyTimerMinutes(25, false);
+        } else if (nextMode === '50') {
+            applyTimerMinutes(50, false);
+        }
+    };
+
+    const handleCommitCustom = (e) => {
+        e?.preventDefault?.();
+        const parsed = parseInt(customDraft, 10);
+        const mins = Number.isFinite(parsed) && parsed > 0 ? Math.min(180, parsed) : customMinutes;
+        setCustomMinutes(mins);
+        setCustomDraft(String(mins));
+        setIsEditingCustom(false);
+        setMode('custom');
+        applyTimerMinutes(mins, true);
+    };
+
+    const handleToggleRun = () => {
+        if (mode === 'clock') return;
+        if (secondsLeft === 0) {
+            setSecondsLeft(totalDuration);
+            setIsRunning(true);
+            return;
+        }
+        setIsRunning((r) => !r);
     };
 
     const handleResetTimer = () => {
         setIsRunning(false);
-        setSecondsLeft(mode === '50' ? 50 * 60 : 25 * 60);
+        setSecondsLeft(totalDuration);
     };
 
     const clock = formatClock(now);
     const horizontalLayout = !isMobile || isRotated;
+    const isTimerMode = mode !== 'clock';
+    const progressPct =
+        isTimerMode && totalDuration > 0
+            ? Math.max(0, Math.min(100, ((totalDuration - secondsLeft) / totalDuration) * 100))
+            : 0;
+
+    const supportsFullscreen =
+        typeof document !== 'undefined' && Boolean(document.documentElement?.requestFullscreen);
+
+    const dockIconBtnSx = {
+        width: '34px',
+        height: '34px',
+        borderRadius: '50%',
+        border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
+        background: 'color-mix(in srgb, var(--color-bg) 52%, transparent)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        cursor: 'pointer',
+        p: 0,
+        transition: 'color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease',
+    };
 
     return createPortal(
         <Box
@@ -240,7 +329,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                 zIndex: 9999,
                 overflow: 'hidden',
                 background:
-                    'radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--color-primary) 16%, var(--color-bg) 84%), color-mix(in srgb, var(--color-bg) 97%, #000 3%))',
+                    'radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--color-primary) 15%, var(--color-bg) 85%), color-mix(in srgb, var(--color-bg) 97%, #000 3%))',
                 color: 'var(--color-text)',
                 userSelect: 'none',
                 opacity: backdropVisible ? 1 : 0,
@@ -287,7 +376,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                     <BotanicalCanopy isDesktop={horizontalLayout} containerWidth />
                 </Box>
 
-                {/* Sleek bottom action dock (Rotate + Exit Focus — completely clear of top canopy) */}
+                {/* Dimmed, minimal bottom dock: Rotate · Clock/Pomodoro · Exit Focus · Fullscreen */}
                 <Box
                     sx={{
                         position: 'absolute',
@@ -296,10 +385,13 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                         transform: 'translateX(-50%)',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 1,
+                        gap: 0.9,
                         zIndex: 10,
-                        opacity: stageVisible ? 1 : 0,
+                        opacity: stageVisible ? 0.54 : 0,
                         transition: 'opacity 220ms ease',
+                        '&:hover, &:focus-within, &:active': {
+                            opacity: stageVisible ? 0.96 : 0,
+                        },
                     }}
                 >
                     <Box
@@ -309,25 +401,13 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                         title={isRotated ? 'Portrait' : 'Rotate horizontal'}
                         onClick={handleToggleRotate}
                         sx={{
-                            width: '36px',
-                            height: '36px',
-                            borderRadius: '50%',
-                            border: '1px solid color-mix(in srgb, var(--glass-ink) 16%, transparent)',
-                            background: 'color-mix(in srgb, var(--color-bg) 58%, transparent)',
-                            backdropFilter: 'blur(12px)',
-                            WebkitBackdropFilter: 'blur(12px)',
+                            ...dockIconBtnSx,
                             color: isRotated ? 'var(--color-primary)' : 'var(--color-text-muted)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer',
-                            p: 0,
-                            transition: 'color 0.2s ease, border-color 0.2s ease',
                         }}
                     >
                         <svg
-                            width="16"
-                            height="16"
+                            width="15"
+                            height="15"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -344,27 +424,107 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                     <Box
                         component="button"
                         type="button"
+                        aria-label={isTimerMode ? 'Switch to clock' : 'Open Pomodoro timer'}
+                        title={isTimerMode ? 'Clock' : 'Pomodoro timer'}
+                        onClick={() => handleSelectMode(isTimerMode ? 'clock' : '25')}
+                        sx={{
+                            ...dockIconBtnSx,
+                            color: isTimerMode ? 'var(--color-primary)' : 'var(--color-text-muted)',
+                        }}
+                    >
+                        <svg
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.1"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                        >
+                            <circle cx="12" cy="13" r="8" />
+                            <path d="M12 9v4l2.5 1.5" />
+                            <path d="M9 2h6" />
+                        </svg>
+                    </Box>
+
+                    <Box
+                        component="button"
+                        type="button"
                         onClick={handleSmoothExit}
                         sx={{
-                            height: '36px',
-                            border: '1px solid color-mix(in srgb, var(--glass-ink) 16%, transparent)',
-                            background: 'color-mix(in srgb, var(--color-bg) 58%, transparent)',
+                            height: '34px',
+                            border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
+                            background: 'color-mix(in srgb, var(--color-bg) 52%, transparent)',
                             backdropFilter: 'blur(12px)',
                             WebkitBackdropFilter: 'blur(12px)',
                             color: 'var(--color-text)',
                             borderRadius: 'var(--rad-pill)',
-                            px: 2.1,
+                            px: 2,
                             fontFamily: 'inherit',
-                            fontSize: '0.8rem',
+                            fontSize: '0.78rem',
                             fontWeight: 700,
                             cursor: 'pointer',
                         }}
                     >
                         Exit Focus
                     </Box>
+
+                    {supportsFullscreen && (
+                        <Box
+                            component="button"
+                            type="button"
+                            aria-label={isFullscreen ? 'Exit fullscreen' : 'Expand fullscreen'}
+                            title={isFullscreen ? 'Exit fullscreen' : 'Expand fullscreen'}
+                            onClick={handleToggleFullscreen}
+                            sx={{
+                                ...dockIconBtnSx,
+                                color: isFullscreen
+                                    ? 'var(--color-primary)'
+                                    : 'var(--color-text-muted)',
+                            }}
+                        >
+                            {isFullscreen ? (
+                                <svg
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.1"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <polyline points="4 14 10 14 10 20" />
+                                    <polyline points="20 10 14 10 14 4" />
+                                    <line x1="14" y1="10" x2="21" y2="3" />
+                                    <line x1="3" y1="21" x2="10" y2="14" />
+                                </svg>
+                            ) : (
+                                <svg
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.1"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <polyline points="15 3 21 3 21 9" />
+                                    <polyline points="9 21 3 21 3 15" />
+                                    <line x1="21" y1="3" x2="14" y2="10" />
+                                    <line x1="3" y1="21" x2="10" y2="14" />
+                                </svg>
+                            )}
+                        </Box>
+                    )}
                 </Box>
 
-                {/* Main Focus Stage: SleepingCat + Bouquet + Giant Clock / Timer */}
+                {/* Main Focus Stage: SleepingCat + Bouquet + Minimal Clock / Timer */}
                 <Box
                     sx={{
                         position: 'relative',
@@ -375,7 +535,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                         justifyContent: 'center',
                         gap: isRotated ? 3 : horizontalLayout ? 6 : 2,
                         width: '100%',
-                        maxWidth: isRotated ? '760px' : '920px',
+                        maxWidth: isRotated ? '760px' : '900px',
                         pt: isRotated ? 2 : 0,
                         opacity: stageVisible ? 1 : 0,
                         transform: stageVisible ? 'scale(1)' : 'scale(0.96)',
@@ -393,7 +553,6 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                             pt: isRotated ? 1.5 : 2,
                         }}
                     >
-                        {/* Floating 3D Bouquet — safely inset inside stage so it never clips in landscape */}
                         <FloatingBouquet
                             width={isRotated ? 76 : horizontalLayout ? 110 : 94}
                             height={isRotated ? 76 : horizontalLayout ? 110 : 94}
@@ -418,52 +577,87 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                         </Box>
                     </Box>
 
+                    {/* Fixed-geometry Zen Clock & Pomodoro Display (ZERO layout shift on any state change) */}
                     <Box
                         sx={{
+                            width: horizontalLayout ? (isRotated ? '265px' : '340px') : '280px',
+                            height: isRotated ? '146px' : horizontalLayout ? '186px' : '152px',
                             display: 'flex',
                             flexDirection: 'column',
+                            justifyContent: 'center',
                             alignItems: horizontalLayout ? 'flex-start' : 'center',
                             textAlign: horizontalLayout ? 'left' : 'center',
+                            flexShrink: 0,
                         }}
                     >
+                        {/* Fixed-height eyebrow slot */}
                         <Typography
+                            noWrap
                             sx={{
-                                fontSize: isRotated ? '0.78rem' : '0.84rem',
+                                height: '18px',
+                                lineHeight: '18px',
+                                fontSize: isRotated ? '0.72rem' : '0.78rem',
                                 fontWeight: 700,
-                                letterSpacing: '0.07em',
+                                letterSpacing: '0.09em',
                                 textTransform: 'uppercase',
                                 color: 'var(--color-primary)',
-                                mb: 0.35,
+                                mb: 0.4,
+                                opacity: 0.9,
                             }}
                         >
-                            {mode === 'clock' ? clock.dayStr : `Focus · ${mode} min`}
+                            {!isTimerMode
+                                ? clock.dayStr
+                                : isRunning
+                                  ? 'Focusing · Tap time to pause'
+                                  : secondsLeft === 0
+                                    ? 'Complete'
+                                    : 'Pomodoro · Tap time to start'}
                         </Typography>
 
-                        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.1 }}>
+                        {/* Fixed-height hero digits (tap directly to start/pause in Pomodoro mode) */}
+                        <Box
+                            onClick={isTimerMode ? handleToggleRun : undefined}
+                            role={isTimerMode ? 'button' : undefined}
+                            tabIndex={isTimerMode ? 0 : undefined}
+                            onKeyDown={
+                                isTimerMode
+                                    ? (e) => (e.key === 'Enter' || e.key === ' ') && handleToggleRun()
+                                    : undefined
+                            }
+                            sx={{
+                                height: isRotated ? '66px' : horizontalLayout ? '94px' : '70px',
+                                display: 'flex',
+                                alignItems: 'baseline',
+                                gap: 1,
+                                cursor: isTimerMode ? 'pointer' : 'default',
+                            }}
+                        >
                             <Typography
                                 sx={{
                                     fontSize: isRotated
                                         ? '3.9rem'
                                         : horizontalLayout
-                                          ? '6rem'
+                                          ? '5.6rem'
                                           : '4.1rem',
                                     fontWeight: 800,
                                     lineHeight: 0.95,
                                     letterSpacing: '-0.04em',
                                     color: 'var(--color-text)',
+                                    opacity: isTimerMode && !isRunning ? 0.68 : 1,
+                                    transition: 'opacity 0.2s ease',
                                     fontVariantNumeric: 'tabular-nums',
                                 }}
                             >
-                                {mode === 'clock' ? clock.time : formatTimer(secondsLeft)}
+                                {!isTimerMode ? clock.time : formatTimer(secondsLeft)}
                             </Typography>
-                            {mode === 'clock' && (
+                            {!isTimerMode && (
                                 <Typography
                                     sx={{
                                         fontSize: isRotated
-                                            ? '1.15rem'
+                                            ? '1.08rem'
                                             : horizontalLayout
-                                              ? '1.4rem'
-                                              : '1.15rem',
+                                              ? '1.3rem'
+                                              : '1.08rem',
                                         fontWeight: 700,
                                         color: 'var(--color-text-muted)',
                                     }}
@@ -473,103 +667,229 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
                             )}
                         </Box>
 
-
-
-                        {/* Mode switcher & Timer Controls */}
+                        {/* Reserved hairline + ultra-calm single-line Pomodoro slot (fixed height = zero shift) */}
                         <Box
                             sx={{
+                                height: '42px',
+                                width: '100%',
+                                mt: 0.85,
                                 display: 'flex',
-                                alignItems: 'center',
-                                flexWrap: 'wrap',
-                                justifyContent: horizontalLayout ? 'flex-start' : 'center',
-                                gap: 0.9,
-                                mt: isRotated ? 1.5 : 2,
+                                flexDirection: 'column',
+                                justifyContent: 'flex-start',
+                                alignItems: horizontalLayout ? 'flex-start' : 'center',
+                                gap: 0.85,
                             }}
                         >
-                            {[
-                                { id: 'clock', label: 'Clock' },
-                                { id: '25', label: '25m' },
-                                { id: '50', label: '50m' },
-                            ].map((tab) => {
-                                const active = mode === tab.id;
-                                return (
-                                    <Box
-                                        key={tab.id}
-                                        component="button"
-                                        type="button"
-                                        onClick={() => handleSelectMode(tab.id)}
-                                        sx={{
-                                            border: 'none',
-                                            outline: 'none',
-                                            cursor: 'pointer',
-                                            px: 1.65,
-                                            py: 0.6,
-                                            borderRadius: 'var(--rad-pill)',
-                                            fontFamily: 'inherit',
-                                            fontSize: '0.8rem',
-                                            fontWeight: 700,
-                                            background: active
-                                                ? 'var(--color-primary)'
-                                                : 'color-mix(in srgb, var(--glass-ink) 12%, transparent)',
-                                            color: active
-                                                ? 'var(--color-bg)'
-                                                : 'var(--color-text)',
-                                            transition: 'all 0.16s ease',
-                                        }}
-                                    >
-                                        {tab.label}
-                                    </Box>
-                                );
-                            })}
+                            {/* Progress hairline (invisible in clock mode, reserves exact 3px) */}
+                            <Box
+                                sx={{
+                                    width: isRotated ? '185px' : '215px',
+                                    height: '3px',
+                                    borderRadius: 'var(--rad-pill)',
+                                    background: 'color-mix(in srgb, var(--glass-ink) 12%, transparent)',
+                                    overflow: 'hidden',
+                                    opacity: isTimerMode ? 1 : 0,
+                                    transition: 'opacity 0.2s ease',
+                                    pointerEvents: 'none',
+                                }}
+                            >
+                                <Box
+                                    sx={{
+                                        width: `${progressPct}%`,
+                                        height: '100%',
+                                        background: 'var(--color-primary)',
+                                        transition: 'width 0.8s linear',
+                                    }}
+                                />
+                            </Box>
 
-                            {mode !== 'clock' && (
-                                <>
-                                    <Box
-                                        component="button"
-                                        type="button"
-                                        onClick={() => setIsRunning((r) => !r)}
-                                        sx={{
-                                            border: 'none',
-                                            outline: 'none',
-                                            cursor: 'pointer',
-                                            px: 2.1,
-                                            py: 0.6,
-                                            borderRadius: 'var(--rad-pill)',
-                                            fontFamily: 'inherit',
-                                            fontSize: '0.8rem',
-                                            fontWeight: 700,
-                                            background: 'var(--color-text)',
-                                            color: 'var(--color-bg)',
-                                        }}
-                                    >
-                                        {isRunning
-                                            ? 'Pause'
-                                            : secondsLeft === 0
-                                              ? 'Restart'
-                                              : 'Start'}
-                                    </Box>
-                                    <Box
-                                        component="button"
-                                        type="button"
-                                        onClick={handleResetTimer}
-                                        sx={{
-                                            border: 'none',
-                                            outline: 'none',
-                                            cursor: 'pointer',
-                                            px: 1.45,
-                                            py: 0.6,
-                                            borderRadius: 'var(--rad-pill)',
-                                            fontFamily: 'inherit',
-                                            fontSize: '0.8rem',
-                                            fontWeight: 700,
-                                            background:
-                                                'color-mix(in srgb, var(--glass-ink) 12%, transparent)',
-                                            color: 'var(--color-text-muted)',
-                                        }}
-                                    >
-                                        Reset
-                                    </Box>
-                                </>
+                            {/* Sleek Pomodoro sub-slot (completely hidden in Clock mode for pure calm) */}
+                            {isTimerMode && (
+                                <Box
+                                    sx={{
+                                        height: '30px',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 0.65,
+                                        opacity: isRunning ? 0.48 : 0.85,
+                                        transition: 'opacity 0.2s ease',
+                                        '&:hover, &:focus-within': { opacity: 1 },
+                                    }}
+                                >
+                                    {isEditingCustom ? (
+                                        <Box
+                                            component="form"
+                                            onSubmit={handleCommitCustom}
+                                            sx={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: 0.5,
+                                                px: 1,
+                                                height: '30px',
+                                                borderRadius: 'var(--rad-pill)',
+                                                background:
+                                                    'color-mix(in srgb, var(--glass-ink) 10%, transparent)',
+                                            }}
+                                        >
+                                            <Box
+                                                component="input"
+                                                {...NO_AUTOFILL_NUMERIC_PROPS}
+                                                enterKeyHint="go"
+                                                autoFocus
+                                                value={customDraft}
+                                                onChange={(e) =>
+                                                    setCustomDraft(
+                                                        e.target.value.replace(/[^0-9]/g, '').slice(0, 3)
+                                                    )
+                                                }
+                                                aria-label="Custom focus minutes"
+                                                placeholder="15"
+                                                sx={{
+                                                    width: '40px',
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    outline: 'none',
+                                                    color: 'var(--color-text)',
+                                                    fontFamily: 'inherit',
+                                                    fontSize: '0.82rem',
+                                                    fontWeight: 800,
+                                                    textAlign: 'center',
+                                                    fontVariantNumeric: 'tabular-nums',
+                                                }}
+                                            />
+                                            <Typography
+                                                sx={{
+                                                    fontSize: '0.7rem',
+                                                    fontWeight: 700,
+                                                    color: 'var(--color-text-muted)',
+                                                }}
+                                            >
+                                                min
+                                            </Typography>
+                                            <Box
+                                                component="button"
+                                                type="submit"
+                                                sx={{
+                                                    border: 'none',
+                                                    outline: 'none',
+                                                    cursor: 'pointer',
+                                                    px: 1.15,
+                                                    height: '22px',
+                                                    borderRadius: 'var(--rad-pill)',
+                                                    background: 'var(--color-primary)',
+                                                    color: 'var(--color-bg)',
+                                                    fontFamily: 'inherit',
+                                                    fontSize: '0.7rem',
+                                                    fontWeight: 800,
+                                                }}
+                                            >
+                                                Set
+                                            </Box>
+                                            <Box
+                                                component="button"
+                                                type="button"
+                                                onClick={() => setIsEditingCustom(false)}
+                                                sx={{
+                                                    border: 'none',
+                                                    outline: 'none',
+                                                    cursor: 'pointer',
+                                                    px: 0.5,
+                                                    background: 'transparent',
+                                                    color: 'var(--color-text-muted)',
+                                                    fontFamily: 'inherit',
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: 700,
+                                                }}
+                                            >
+                                                ✕
+                                            </Box>
+                                        </Box>
+                                    ) : isRunning ? (
+                                        <Box
+                                            component="button"
+                                            type="button"
+                                            onClick={handleResetTimer}
+                                            sx={{
+                                                border: 'none',
+                                                outline: 'none',
+                                                cursor: 'pointer',
+                                                px: 1.25,
+                                                height: '26px',
+                                                borderRadius: 'var(--rad-pill)',
+                                                background:
+                                                    'color-mix(in srgb, var(--glass-ink) 10%, transparent)',
+                                                color: 'var(--color-text-muted)',
+                                                fontFamily: 'inherit',
+                                                fontSize: '0.72rem',
+                                                fontWeight: 700,
+                                            }}
+                                        >
+                                            Reset
+                                        </Box>
+                                    ) : (
+                                        <>
+                                            {[
+                                                { id: '25', label: '25m' },
+                                                { id: '50', label: '50m' },
+                                                {
+                                                    id: 'custom',
+                                                    label: mode === 'custom' ? `${customMinutes}m` : 'Custom',
+                                                },
+                                            ].map((tab) => {
+                                                const active = mode === tab.id;
+                                                return (
+                                                    <Box
+                                                        key={tab.id}
+                                                        component="button"
+                                                        type="button"
+                                                        onClick={() => handleSelectMode(tab.id)}
+                                                        sx={{
+                                                            border: 'none',
+                                                            outline: 'none',
+                                                            cursor: 'pointer',
+                                                            px: 1.2,
+                                                            height: '26px',
+                                                            borderRadius: 'var(--rad-pill)',
+                                                            fontFamily: 'inherit',
+                                                            fontSize: '0.74rem',
+                                                            fontWeight: 700,
+                                                            background: active
+                                                                ? 'color-mix(in srgb, var(--color-primary) 22%, transparent)'
+                                                                : 'transparent',
+                                                            color: active
+                                                                ? 'var(--color-primary)'
+                                                                : 'var(--color-text-muted)',
+                                                        }}
+                                                    >
+                                                        {tab.label}
+                                                    </Box>
+                                                );
+                                            })}
+                                            {secondsLeft !== totalDuration && (
+                                                <Box
+                                                    component="button"
+                                                    type="button"
+                                                    onClick={handleResetTimer}
+                                                    sx={{
+                                                        border: 'none',
+                                                        outline: 'none',
+                                                        cursor: 'pointer',
+                                                        px: 1,
+                                                        height: '26px',
+                                                        borderRadius: 'var(--rad-pill)',
+                                                        background: 'transparent',
+                                                        color: 'var(--color-text-muted)',
+                                                        fontFamily: 'inherit',
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 700,
+                                                    }}
+                                                >
+                                                    Reset
+                                                </Box>
+                                            )}
+                                        </>
+                                    )}
+                                </Box>
                             )}
                         </Box>
                     </Box>
@@ -612,7 +932,7 @@ function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch
         },
     };
 
-    // 1. MINI (narrow 1-row — restored clean minimal clock + AM/PM · Focus, no focused time clutter)
+    // 1. MINI (narrow 1-row — clean minimal clock + AM/PM · Focus)
     if (isSingleRow && isNarrow) {
         return (
             <Box
@@ -664,7 +984,7 @@ function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch
         );
     }
 
-    // 2. STRIP (wide 1-row — restored clean horizontal clock + date + Focus pill, no focused time clutter)
+    // 2. STRIP (wide 1-row — clean horizontal clock + date + Focus pill)
     if (isSingleRow) {
         return (
             <Box
@@ -893,7 +1213,7 @@ function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch
         );
     }
 
-    // 4. WIDE & BOARD (spacious 2-column editorial layout — uses full canvas properly)
+    // 4. WIDE & BOARD (spacious 2-column editorial layout)
     return (
         <Box
             onClick={() => onLaunch('clock')}
@@ -1013,7 +1333,7 @@ function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch
                 </Box>
             </Box>
 
-            {/* Right dedicated stat panel: Total Focused Time (uses full height cleanly) */}
+            {/* Right dedicated stat panel: Total Focused Time */}
             <Box
                 sx={{
                     position: 'relative',
@@ -1128,17 +1448,9 @@ export default function FocusWidget() {
         [uid]
     );
 
-    // Request true browser fullscreen in regular tabs; skip when already in standalone PWA mode
+    // Smooth launch without auto-triggering browser fullscreen (user toggles expand button manually)
     const handleLaunchFocus = useCallback((initialMode = 'clock') => {
         setFocusMode(initialMode);
-        const isStandalone =
-            window.matchMedia?.('(display-mode: standalone)').matches ||
-            window.navigator.standalone === true;
-        if (!isStandalone && document.documentElement.requestFullscreen) {
-            document.documentElement
-                .requestFullscreen({ navigationUI: 'hide' })
-                .catch(() => {});
-        }
     }, []);
 
     const handleExitFocus = useCallback(() => {

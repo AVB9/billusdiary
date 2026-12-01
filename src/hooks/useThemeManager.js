@@ -74,7 +74,7 @@ export function useThemeManager(uid) {
     const { profile } = useUserProfile(uid);
     // Per-device active theme: prefer this device's cached theme so each device can wear its own theme
     const savedTheme = getCachedTheme() || profile.theme || DEFAULT_THEME;
-    const savedKey = `${savedTheme.primary}|${savedTheme.bg}|${savedTheme.text}|${savedTheme.bgFrost ?? DEFAULT_THEME.bgFrost}`;
+    const savedKey = `${savedTheme.primary}|${savedTheme.bg}|${savedTheme.text}|${savedTheme.bgFrost ?? DEFAULT_THEME.bgFrost}|${savedTheme.widgetGap ?? DEFAULT_THEME.widgetGap}`;
 
     const [draftState, setDraftState] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
@@ -136,6 +136,20 @@ export function useThemeManager(uid) {
         [savedKey, savedTheme]
     );
 
+    const previewWidgetGap = useCallback(
+        (gapPx) => {
+            const clamped = Math.min(24, Math.max(4, Math.round(Number(gapPx) || DEFAULT_THEME.widgetGap)));
+            setDraftState((prev) => {
+                const current =
+                    prev && prev.forSavedKey === savedKey ? prev.theme : savedTheme;
+                const next = { ...current, widgetGap: clamped };
+                applyThemeToDOM(next);
+                return { forSavedKey: savedKey, theme: next };
+            });
+        },
+        [savedKey, savedTheme]
+    );
+
     const applyAutoTheme = useCallback(
         async (sourceImage = bgImage) => {
             if (!sourceImage) {
@@ -183,6 +197,7 @@ export function useThemeManager(uid) {
                 bg: savedItem.bg,
                 text: savedItem.text,
                 ...(typeof savedItem.bgFrost === 'number' ? { bgFrost: savedItem.bgFrost } : {}),
+                ...(typeof savedItem.widgetGap === 'number' ? { widgetGap: savedItem.widgetGap } : {}),
             };
             applyThemeToDOM(next);
             setDraftState({ forSavedKey: savedKey, theme: next });
@@ -206,6 +221,7 @@ export function useThemeManager(uid) {
                         bg: theme.bg,
                         text: theme.text,
                         bgFrost: theme.bgFrost ?? DEFAULT_THEME.bgFrost,
+                        widgetGap: theme.widgetGap ?? DEFAULT_THEME.widgetGap,
                     };
                     const filtered = savedThemes.filter(
                         (t) => t.name.toLowerCase() !== name.toLowerCase()
@@ -292,6 +308,7 @@ export function useThemeManager(uid) {
         savedThemes,
         previewColor,
         previewFrost,
+        previewWidgetGap,
         uploadBgImage,
         removeBgImage,
         saveTheme,
