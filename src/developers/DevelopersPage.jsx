@@ -26,18 +26,118 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import BilluLogo from '@ui/BilluLogo';
 import BilluFooter from '@ui/BilluFooter';
+import GlassInput from '@ui/GlassInput';
 import { PillButton } from '@ui/Button';
+import { WIDGET_DICTIONARY } from '@widgets/WidgetRegistry';
 
 const DRAWER_WIDTH = 248;
 
 const NAV_SECTIONS = [
     { id: 'overview', label: 'Overview' },
+    { id: 'route-finder', label: 'Route & ID Finder' },
     { id: 'quickstart', label: 'Quickstart' },
     { id: 'registry', label: 'Widget Registry' },
-    { id: 'storage', label: 'Sync & Storage' },
+    { id: 'storage', label: 'Sync & External DB' },
     { id: 'tokens', label: 'Design Tokens' },
-    { id: 'standalone', label: 'Standalone & FAQ' },
+    { id: 'standalone', label: 'Governance & FAQ' },
 ];
+
+const RESERVED_PATHS = new Set([
+    'home', 'todo', 'journal', 'planner', 'settings',
+    'billusblog', 'developers', 'assets', 'audio', 'public', 'app', 'docs',
+]);
+
+function RouteAvailabilityFinder() {
+    const [rawSlug, setRawSlug] = useState('');
+    const [copied, setCopied] = useState(false);
+    const slug = rawSlug.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
+    const widgetIds = new Set(Object.keys(WIDGET_DICTIONARY).map((k) => k.toLowerCase()));
+    const valid = /^[a-z][a-z0-9-]{1,23}$/.test(slug);
+    const taken = widgetIds.has(slug) || RESERVED_PATHS.has(slug);
+    const state = !slug ? 'idle' : !valid ? 'invalid' : taken ? 'taken' : 'available';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const previewUrl = `${origin}/${slug || '<widget-slug>'}`;
+
+    const handleCopy = async () => {
+        if (state !== 'available') return;
+        try {
+            await navigator.clipboard.writeText(previewUrl);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1600);
+        } catch {
+            // ignore
+        }
+    };
+
+    const label =
+        state === 'idle'
+            ? 'Enter a slug'
+            : state === 'invalid'
+              ? 'Use 2-24 lowercase letters, numbers, hyphens'
+              : state === 'taken'
+                ? widgetIds.has(slug)
+                    ? 'Taken by existing widget'
+                    : 'Reserved route'
+                : 'Available';
+
+    return (
+        <Stack spacing={1.5}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Box sx={{ flex: 1, minWidth: 200 }}>
+                    <GlassInput
+                        name="billu-dev-route-finder"
+                        placeholder="Check widget slug (e.g. pomodoro, flashcards)"
+                        value={rawSlug}
+                        maxLength={24}
+                        onChange={(e) => setRawSlug(e.target.value)}
+                        style={{ textAlign: 'left' }}
+                    />
+                </Box>
+                {state === 'available' && (
+                    <PillButton variant="tint" size="md" onClick={handleCopy}>
+                        {copied ? 'Copied' : 'Copy URL'}
+                    </PillButton>
+                )}
+            </Box>
+            <Box
+                sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 1,
+                    px: 1.5,
+                    py: 1.1,
+                    borderRadius: 'var(--rad-control, 12px)',
+                    background: 'color-mix(in srgb, var(--glass-ink) 6%, transparent)',
+                }}
+            >
+                <Typography sx={{ fontFamily: 'monospace', fontSize: '0.84rem', wordBreak: 'break-all' }}>
+                    {previewUrl}
+                </Typography>
+                <Chip
+                    size="small"
+                    label={label}
+                    sx={{
+                        fontWeight: 800,
+                        color:
+                            state === 'available'
+                                ? 'var(--color-success)'
+                                : state === 'taken' || state === 'invalid'
+                                  ? 'var(--color-danger)'
+                                  : 'var(--color-text-muted)',
+                        background:
+                            state === 'available'
+                                ? 'var(--color-success-bg)'
+                                : state === 'taken' || state === 'invalid'
+                                  ? 'var(--color-danger-bg)'
+                                  : 'color-mix(in srgb, var(--glass-ink) 8%, transparent)',
+                    }}
+                />
+            </Box>
+        </Stack>
+    );
+}
 
 const REGISTRY_FIELDS = [
     ['id', 'string', 'Unique widget key (e.g. "scratchpad")'],
@@ -416,6 +516,17 @@ export default function DevelopersPage() {
                                 widgets on the Billu&apos;s Diary Home grid and standalone routes.
                             </Typography>
                         </Box>
+
+                        {/* 1.5. ROUTE & ID FINDER */}
+                        <Paper id="route-finder" variant="outlined" sx={{ ...cardSx, scrollMarginTop: 84 }}>
+                            <Typography variant="h6" sx={{ fontWeight: 800, mb: 0.75 }}>
+                                Route &amp; Widget ID Finder
+                            </Typography>
+                            <Typography sx={{ color: 'var(--color-text-muted)', fontSize: '0.88rem', mb: 2 }}>
+                                Check if your standalone URL and <code>WidgetRegistry</code> ID are available before submitting a PR.
+                            </Typography>
+                            <RouteAvailabilityFinder />
+                        </Paper>
 
                         {/* 2. QUICKSTART */}
                         <Paper id="quickstart" variant="outlined" sx={{ ...cardSx, scrollMarginTop: 84 }}>

@@ -28,12 +28,12 @@ function formatTimer(totalSeconds) {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function StandbyOverlay({ onExit }) {
+function StandbyOverlay({ initialMode = 'clock', onExit }) {
     const isMobile = useMediaQuery('(max-width: 767px)');
     const [now, setNow] = useState(() => new Date());
-    const [mode, setMode] = useState('clock'); // 'clock' | '25' | '50'
-    const [secondsLeft, setSecondsLeft] = useState(25 * 60);
-    const [isRunning, setIsRunning] = useState(false);
+    const [mode, setMode] = useState(initialMode); // 'clock' | '25' | '50'
+    const [secondsLeft, setSecondsLeft] = useState(initialMode === '50' ? 50 * 60 : 25 * 60);
+    const [isRunning, setIsRunning] = useState(initialMode !== 'clock');
     const wakeLockRef = useRef(null);
 
     // Live clock tick
@@ -336,22 +336,141 @@ function StandbyOverlay({ onExit }) {
 }
 
 function FocusCardBody({ now, onLaunch }) {
-    const { height } = useWidgetSize();
+    const { isMicro, isStrip, isExpanded, height } = useWidgetSize();
     const clock = formatClock(now);
-    const isSingleRow = height > 0 && height < 155;
+    const isSingleRow = isMicro || isStrip || (height > 0 && height < 155);
+
+    if (isMicro) {
+        return (
+            <Box
+                onClick={() => onLaunch('clock')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onLaunch('clock')}
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 0.25,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    textAlign: 'center',
+                }}
+            >
+                <Typography
+                    sx={{
+                        fontSize: '1.65rem',
+                        fontWeight: 800,
+                        lineHeight: 1,
+                        letterSpacing: '-0.04em',
+                        color: 'var(--color-text)',
+                        fontVariantNumeric: 'tabular-nums',
+                    }}
+                >
+                    {clock.time}
+                </Typography>
+                <Typography
+                    sx={{
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        color: 'var(--color-primary)',
+                        letterSpacing: '0.04em',
+                    }}
+                >
+                    {clock.ampm} · Standby
+                </Typography>
+            </Box>
+        );
+    }
+
+    if (isSingleRow) {
+        return (
+            <Box
+                onClick={() => onLaunch('clock')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onLaunch('clock')}
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 1,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    px: 0.75,
+                }}
+            >
+                <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.55 }}>
+                        <Typography
+                            sx={{
+                                fontSize: '1.85rem',
+                                fontWeight: 800,
+                                lineHeight: 0.98,
+                                letterSpacing: '-0.04em',
+                                color: 'var(--color-text)',
+                                fontVariantNumeric: 'tabular-nums',
+                            }}
+                        >
+                            {clock.time}
+                        </Typography>
+                        <Typography
+                            sx={{
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                color: 'var(--color-primary)',
+                            }}
+                        >
+                            {clock.ampm}
+                        </Typography>
+                    </Box>
+                    <Typography
+                        noWrap
+                        sx={{
+                            fontSize: '0.74rem',
+                            fontWeight: 600,
+                            color: 'var(--color-text-muted)',
+                            mt: 0.25,
+                        }}
+                    >
+                        {clock.dayStr}
+                    </Typography>
+                </Box>
+
+                <Box
+                    sx={{
+                        px: 1.35,
+                        py: 0.55,
+                        borderRadius: '12px',
+                        background: 'color-mix(in srgb, var(--color-primary) 18%, transparent)',
+                        color: 'var(--color-primary)',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        flexShrink: 0,
+                    }}
+                >
+                    Standby
+                </Box>
+            </Box>
+        );
+    }
 
     return (
         <Box
-            onClick={onLaunch}
+            onClick={() => onLaunch('clock')}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onLaunch()}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onLaunch('clock')}
             sx={{
                 width: '100%',
                 height: '100%',
                 display: 'flex',
-                flexDirection: isSingleRow ? 'row' : 'column',
-                alignItems: isSingleRow ? 'center' : 'flex-start',
+                flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: 1,
                 cursor: 'pointer',
@@ -361,12 +480,23 @@ function FocusCardBody({ now, onLaunch }) {
             }}
         >
             <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.6 }}>
+                <Typography
+                    noWrap
+                    sx={{
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        color: 'var(--color-text-muted)',
+                        mb: 0.4,
+                    }}
+                >
+                    {clock.dayStr}
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.65 }}>
                     <Typography
                         sx={{
-                            fontSize: isSingleRow ? '1.85rem' : '2.5rem',
+                            fontSize: isExpanded ? '3.1rem' : '2.45rem',
                             fontWeight: 800,
-                            lineHeight: 0.98,
+                            lineHeight: 0.95,
                             letterSpacing: '-0.04em',
                             color: 'var(--color-text)',
                             fontVariantNumeric: 'tabular-nums',
@@ -376,7 +506,7 @@ function FocusCardBody({ now, onLaunch }) {
                     </Typography>
                     <Typography
                         sx={{
-                            fontSize: isSingleRow ? '0.78rem' : '0.9rem',
+                            fontSize: isExpanded ? '1.05rem' : '0.88rem',
                             fontWeight: 700,
                             color: 'var(--color-primary)',
                         }}
@@ -384,32 +514,43 @@ function FocusCardBody({ now, onLaunch }) {
                         {clock.ampm}
                     </Typography>
                 </Box>
-                <Typography
-                    noWrap
-                    sx={{
-                        fontSize: '0.74rem',
-                        fontWeight: 600,
-                        color: 'var(--color-text-muted)',
-                        mt: 0.35,
-                    }}
-                >
-                    {clock.dayStr}
-                </Typography>
             </Box>
 
             <Box
-                sx={{
-                    px: 1.35,
-                    py: 0.45,
-                    borderRadius: '14px',
-                    background: 'color-mix(in srgb, var(--color-primary) 18%, transparent)',
-                    color: 'var(--color-primary)',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    flexShrink: 0,
-                }}
+                onClick={(e) => e.stopPropagation()}
+                sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.65 }}
             >
-                Standby
+                {[
+                    { id: 'clock', label: 'Standby', tint: true },
+                    { id: '25', label: '25m', tint: false },
+                    { id: '50', label: '50m', tint: false },
+                ].map((item) => (
+                    <Box
+                        key={item.id}
+                        component="button"
+                        type="button"
+                        onClick={() => onLaunch(item.id)}
+                        sx={{
+                            border: 'none',
+                            outline: 'none',
+                            cursor: 'pointer',
+                            height: '30px',
+                            px: 1.35,
+                            borderRadius: '12px',
+                            fontFamily: 'inherit',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            background: item.tint
+                                ? 'color-mix(in srgb, var(--color-primary) 18%, transparent)'
+                                : 'color-mix(in srgb, var(--glass-ink) 10%, transparent)',
+                            color: item.tint ? 'var(--color-primary)' : 'var(--color-text)',
+                            transition: 'transform 0.16s var(--ease-spring)',
+                            '&:active': { transform: 'scale(0.94)' },
+                        }}
+                    >
+                        {item.label}
+                    </Box>
+                ))}
             </Box>
         </Box>
     );
@@ -417,30 +558,32 @@ function FocusCardBody({ now, onLaunch }) {
 
 export default function FocusWidget() {
     const [now, setNow] = useState(() => new Date());
-    const [isStandby, setIsStandby] = useState(false);
+    const [standbyMode, setStandbyMode] = useState(null);
 
     useEffect(() => {
         const id = setInterval(() => setNow(new Date()), 10000);
         return () => clearInterval(id);
     }, []);
 
-    const handleLaunchStandby = useCallback(() => {
-        setIsStandby(true);
+    const handleLaunchStandby = useCallback((initialMode = 'clock') => {
+        setStandbyMode(initialMode);
         if (document.documentElement.requestFullscreen) {
             document.documentElement.requestFullscreen().catch(() => {});
         }
     }, []);
 
     const handleExitStandby = useCallback(() => {
-        setIsStandby(false);
+        setStandbyMode(null);
     }, []);
 
     return (
         <>
-            <WidgetBase>
+            <WidgetBase minRenderWidth={105} minRenderHeight={64}>
                 <FocusCardBody now={now} onLaunch={handleLaunchStandby} />
             </WidgetBase>
-            {isStandby && <StandbyOverlay onExit={handleExitStandby} />}
+            {standbyMode && (
+                <StandbyOverlay initialMode={standbyMode} onExit={handleExitStandby} />
+            )}
         </>
     );
 }

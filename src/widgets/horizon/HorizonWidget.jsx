@@ -451,7 +451,7 @@ export default function HorizonWidget() {
 
     return (
         <>
-            <WidgetBase toastMessage={toast}>
+            <WidgetBase toastMessage={toast} minRenderWidth={110} minRenderHeight={64}>
                 <GoalBody
                     activeGoal={activeGoal}
                     totalGoals={data.goals.length}

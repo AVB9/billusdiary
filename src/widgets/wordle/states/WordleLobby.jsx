@@ -1,91 +1,98 @@
 // src/widgets/wordle/states/WordleLobby.jsx
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
 import DatePicker from '@ui/DatePicker';
-import { PrimaryButton, SecondaryButton } from '@components/ui/Button';
+import { PillButton } from '@ui/Button';
 import { checkIfPlayed } from '../usewordleengine';
 
-const formatLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const formatLocal = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-// ============================================================================
-// STYLES CONFIGURATION (Abstracted for clean JSX)
-// ============================================================================
-const styles = {
-    container: {
-        display: 'flex', flexDirection: 'column', height: '100%', width: '100%',
-        alignItems: 'center', textAlign: 'center', animation: 'fadeIn 0.3s ease',
-        px: 'clamp(12px, 4cqw, 20px)', 
-        pt: 'clamp(16px, 5cqmin, 24px)', 
-        pb: 'clamp(12px, 4cqmin, 20px)'
-    },
-    title: {
-        fontWeight: 900, lineHeight: 1,
-        color: 'var(--color-text-main, #FFF)', 
-        fontSize: 'clamp(1.6rem, 14cqmin, 2.8rem)', 
-        letterSpacing: 'clamp(4px, 4cqmin, 12px)'
-    },
-    bodySpring: {
-        flexGrow: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', 
-        width: '100%', minHeight: '30px'
-    },
-    footerStack: {
-        width: '100%', maxWidth: '360px', alignItems: 'center'
-    },
-    secondaryBtn: {
-        flex: 1, py: '9px', fontSize: 'clamp(0.75rem, 4cqmin, 0.9rem)'
-    },
-    primaryBtn: {
-        py: '10px', fontSize: 'clamp(0.85rem, 4.5cqmin, 1rem)'
-    }
-};
-
-// ============================================================================
-// COMPONENT
-// ============================================================================
-export default function WordleLobby({ onStartSolo, onAdmire, onJoinRoom, onManageRooms }) {
+export default function WordleLobby({ onStartSolo, onAdmire, onJoinRoom }) {
     const [selectedDate, setSelectedDate] = useState(new Date());
-    
+
     const dateStr = formatLocal(selectedDate);
     const isCompleted = checkIfPlayed(dateStr);
 
     return (
-        <Box sx={styles.container}>
-            
-            <Typography sx={styles.title}>
-                WORDL<span style={{ color: 'var(--color-primary, #EF4444)' }}>E</span>
-            </Typography>
-
-            <Box sx={styles.bodySpring}>
-                <DatePicker 
-                    value={selectedDate} 
-                    onChange={setSelectedDate} 
-                    disableFuture={true} 
-                />
+        <Box
+            sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                width: '100%',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                textAlign: 'center',
+                px: 'clamp(10px, 4cqw, 18px)',
+                pt: 'clamp(12px, 4cqmin, 22px)',
+                pb: 'clamp(8px, 3cqmin, 16px)',
+                gap: 1.5,
+            }}
+        >
+            <Box>
+                <Typography
+                    sx={{
+                        fontWeight: 900,
+                        lineHeight: 1,
+                        color: 'var(--color-text)',
+                        fontSize: 'clamp(1.65rem, 13cqmin, 2.55rem)',
+                        letterSpacing: 'clamp(4px, 3cqmin, 10px)',
+                    }}
+                >
+                    WORDL<span style={{ color: 'var(--color-primary)' }}>E</span>
+                </Typography>
+                <Typography
+                    sx={{
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                        color: 'var(--color-text-muted)',
+                        mt: 0.75,
+                    }}
+                >
+                    Daily 5-letter puzzle
+                </Typography>
             </Box>
 
-            <Stack spacing={'clamp(8px, 3cqmin, 14px)'} sx={styles.footerStack}>
-                
-                <Box sx={{ display: 'flex', gap: '8px', width: '100%' }}>
-                    <SecondaryButton onClick={onJoinRoom} sx={styles.secondaryBtn}>
-                        JOIN ROOM
-                    </SecondaryButton>
-                    
-                    <SecondaryButton onClick={onManageRooms} sx={styles.secondaryBtn}>
-                        MY ROOMS
-                    </SecondaryButton>
-                </Box>
+            <Box
+                sx={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '100%',
+                    minHeight: '36px',
+                }}
+            >
+                <DatePicker value={selectedDate} onChange={setSelectedDate} disableFuture />
+            </Box>
 
+            <Stack spacing={1} sx={{ width: '100%', maxWidth: '300px' }}>
                 {isCompleted ? (
-                    <PrimaryButton fullWidth onClick={() => onAdmire(dateStr)} sx={styles.primaryBtn}>
-                        ADMIRE WORDLE
-                    </PrimaryButton>
+                    <PillButton
+                        variant="solid"
+                        size="md"
+                        fullWidth
+                        onClick={() => onAdmire(dateStr)}
+                    >
+                        Admire Wordle
+                    </PillButton>
                 ) : (
-                    <PrimaryButton fullWidth onClick={() => onStartSolo(dateStr)} sx={styles.primaryBtn}>
-                        PLAY WORDLE
-                    </PrimaryButton>
+                    <PillButton
+                        variant="solid"
+                        size="md"
+                        fullWidth
+                        onClick={() => onStartSolo(dateStr)}
+                    >
+                        Play Wordle
+                    </PillButton>
                 )}
+
+                <PillButton variant="tint" size="md" fullWidth onClick={onJoinRoom}>
+                    Play with Squad
+                </PillButton>
             </Stack>
         </Box>
     );

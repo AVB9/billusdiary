@@ -1,8 +1,9 @@
 // src/widgets/wordle/WordleWidget.jsx
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
+import { PillButton } from '@ui/Button';
 import SquadSheet from '@modals/SquadSheet';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { getSavedSquadCode, submitSquadScore } from '@services/squaddb';
@@ -17,15 +18,13 @@ import WordleStats from './states/WordleStats';
 import HintOverlay from './overlays/HintOverlay';
 import AnswerOverlay from './overlays/AnswerOverlay';
 
-// Elements & Engine
-import * as Icons from './elements/Icons';
+// Engine
 import useWordleEngine, { getLocalYYYYMMDD } from './usewordleengine';
 
 export default function WordleWidget() {
     const { uid, profile } = useContext(UserDataContext);
-    const displayName = profile?.displayName || profile?.name || 'Billu';
+    const displayName = profile?.displayName || profile?.name || 'Feral Billu';
 
-    // State Management
     const [currentState, setCurrentState] = useState('lobby');
     const [activeOverlay, setActiveOverlay] = useState(null);
     const [gameDate, setGameDate] = useState(getLocalYYYYMMDD());
@@ -37,7 +36,6 @@ export default function WordleWidget() {
     const isPlaying = currentState === 'board';
     const engine = useWordleEngine(isPlaying, gameDate);
 
-    // Telemetry Sync
     useEffect(() => {
         const telemetry = {
             renders: 1,
@@ -51,7 +49,6 @@ export default function WordleWidget() {
         );
     }, [currentState, squadCode]);
 
-    // Game Over Overlay Listener + Auto-Post to Active Wordle Squad
     useEffect(() => {
         if (currentState !== 'board') return undefined;
 
@@ -87,87 +84,98 @@ export default function WordleWidget() {
         gameDate,
     ]);
 
-    // Top Right Section (TRS) Configurator
-    const headerActions = useMemo(() => {
-        const iconStyle = {
-            cursor: 'pointer',
-            display: 'flex',
-            color: 'var(--color-text-muted)',
-            transition: 'color 0.2s ease',
-            '&:hover': { color: 'var(--color-text-main, #FFF)' },
-        };
+    const isInSubView = currentState !== 'lobby';
 
-        const dateLabel = (
-            <Typography sx={{ fontSize: '0.75rem', fontWeight: 900, color: 'var(--color-text-muted)' }}>
-                {gameDate}
-            </Typography>
-        );
-
-        const roomIconStyle = squadCode
-            ? { ...iconStyle, color: 'var(--color-primary)' }
-            : iconStyle;
-
-        const actionConfigs = {
-            lobby: (
+    const renderCornerActions = () => {
+        if (currentState === 'lobby') {
+            return (
                 <>
-                    <Box sx={roomIconStyle} onClick={() => setActiveOverlay('squad')}>
-                        <Icons.Room />
-                    </Box>
-                    <Box sx={iconStyle} onClick={() => setCurrentState('stats')}>
-                        <Icons.Stats />
-                    </Box>
+                    <PillButton
+                        variant={squadCode ? 'tint' : 'neutral'}
+                        size="sm"
+                        onClick={() => setActiveOverlay('squad')}
+                    >
+                        {squadCode ? `Squad · ${squadCode}` : 'Squad'}
+                    </PillButton>
+                    <PillButton
+                        variant="neutral"
+                        size="sm"
+                        onClick={() => setCurrentState('stats')}
+                    >
+                        Stats
+                    </PillButton>
                 </>
-            ),
-            board: (
-                <>
-                    {engine.gameStatus === 'playing' ? (
-                        <>
-                            <Box sx={iconStyle} onClick={() => setShowKeyboard((prev) => !prev)}>
-                                {showKeyboard ? <Icons.KeyboardShow /> : <Icons.KeyboardHide />}
-                            </Box>
-                            <Box
-                                sx={{ ...iconStyle, color: 'var(--color-primary)' }}
-                                onClick={() => setActiveOverlay('hint')}
-                            >
-                                <Icons.Hint />
-                            </Box>
-                        </>
-                    ) : (
-                        <>
-                            <Box sx={roomIconStyle} onClick={() => setActiveOverlay('squad')}>
-                                <Icons.Room />
-                            </Box>
-                            <Box sx={iconStyle} onClick={() => setCurrentState('stats')}>
-                                <Icons.Stats />
-                            </Box>
-                        </>
-                    )}
-                    {dateLabel}
-                </>
-            ),
-            stats: (
-                <Box sx={roomIconStyle} onClick={() => setActiveOverlay('squad')}>
-                    <Icons.Room />
-                </Box>
-            ),
-            admire: (
-                <>
-                    <Box sx={iconStyle} onClick={() => setCurrentState('stats')}>
-                        <Icons.Stats />
-                    </Box>
-                    {dateLabel}
-                </>
-            ),
-        };
+            );
+        }
 
-        return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                {actionConfigs[currentState] || null}
-            </Box>
-        );
-    }, [currentState, showKeyboard, engine.gameStatus, gameDate, squadCode]);
+        if (currentState === 'board') {
+            if (engine.gameStatus === 'playing') {
+                return (
+                    <>
+                        <PillButton
+                            variant={showKeyboard ? 'tint' : 'neutral'}
+                            size="sm"
+                            onClick={() => setShowKeyboard((prev) => !prev)}
+                        >
+                            {showKeyboard ? 'Hide Keys' : 'Keys'}
+                        </PillButton>
+                        <PillButton
+                            variant="tint"
+                            size="sm"
+                            onClick={() => setActiveOverlay('hint')}
+                        >
+                            Hint
+                        </PillButton>
+                    </>
+                );
+            }
+            return (
+                <>
+                    <PillButton
+                        variant={squadCode ? 'tint' : 'neutral'}
+                        size="sm"
+                        onClick={() => setActiveOverlay('squad')}
+                    >
+                        Squad
+                    </PillButton>
+                    <PillButton
+                        variant="neutral"
+                        size="sm"
+                        onClick={() => setCurrentState('stats')}
+                    >
+                        Stats
+                    </PillButton>
+                </>
+            );
+        }
 
-    // Dynamic State Router
+        if (currentState === 'stats') {
+            return (
+                <PillButton
+                    variant={squadCode ? 'tint' : 'neutral'}
+                    size="sm"
+                    onClick={() => setActiveOverlay('squad')}
+                >
+                    Squad
+                </PillButton>
+            );
+        }
+
+        if (currentState === 'admire') {
+            return (
+                <PillButton
+                    variant="neutral"
+                    size="sm"
+                    onClick={() => setCurrentState('stats')}
+                >
+                    Stats
+                </PillButton>
+            );
+        }
+
+        return null;
+    };
+
     const renderActiveView = () => {
         switch (currentState) {
             case 'lobby':
@@ -216,9 +224,8 @@ export default function WordleWidget() {
 
     return (
         <WidgetBase
-            title="Wordle"
-            onTitleClick={() => setCurrentState('lobby')}
-            headerActions={headerActions}
+            minRenderWidth={230}
+            minRenderHeight={240}
             toastMessage={engine.toastMessage}
             overlays={
                 <>
@@ -269,7 +276,61 @@ export default function WordleWidget() {
                 </>
             }
         >
-            {renderActiveView()}
+            <Box
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minHeight: 0,
+                    gap: 0.75,
+                }}
+            >
+                {/* SCRATCHPAD-STYLE CORNER BAR: Label -> Back Pill on left, PillButtons on right */}
+                <Box
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        minHeight: '30px',
+                        flexShrink: 0,
+                        gap: 0.75,
+                    }}
+                >
+                    {isInSubView ? (
+                        <PillButton
+                            variant="tint"
+                            size="sm"
+                            onClick={() => setCurrentState('lobby')}
+                            aria-label="Back to Wordle lobby"
+                        >
+                            ← Back
+                        </PillButton>
+                    ) : (
+                        <Typography
+                            sx={{
+                                fontSize: '0.84rem',
+                                fontWeight: 700,
+                                color: 'var(--color-text-muted)',
+                                letterSpacing: '-0.01em',
+                                pl: 0.35,
+                                userSelect: 'none',
+                            }}
+                        >
+                            Wordle
+                        </Typography>
+                    )}
+
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexShrink: 0 }}>
+                        {renderCornerActions()}
+                    </Box>
+                </Box>
+
+                {/* ACTIVE VIEW */}
+                <Box sx={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column' }}>
+                    {renderActiveView()}
+                </Box>
+            </Box>
         </WidgetBase>
     );
 }

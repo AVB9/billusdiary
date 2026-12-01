@@ -308,7 +308,7 @@ export default function TodaysMastiWidget() {
     }, [uid, todayKey]);
 
     return (
-        <WidgetBase>
+        <WidgetBase minRenderWidth={96} minRenderHeight={64}>
             <TodoWidgetBody tasks={tasks} />
         </WidgetBase>
     );

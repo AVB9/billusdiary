@@ -87,7 +87,7 @@ export default function ScratchpadWidget() {
     };
 
     return (
-        <WidgetBase toastMessage={toast}>
+        <WidgetBase toastMessage={toast} minRenderWidth={145} minRenderHeight={115}>
             <Box
                 sx={{
                     width: '100%',

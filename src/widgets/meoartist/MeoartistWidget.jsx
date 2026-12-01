@@ -1,10 +1,10 @@
 // src/widgets/meoartist/MeoartistWidget.jsx
 import { useCallback, useContext, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
+import { useWidgetSize } from '@widgets/useWidgetSize';
 import { PillButton } from '@ui/Button';
 import SystemModal from '@modals/SystemModal';
 import { UserDataContext } from '@/hooks/userDataContext';
@@ -23,9 +23,7 @@ function hslToHex(h, s, l) {
     const f = (n) => {
         const k = (n + hue / 30) % 12;
         const color = lig - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-        return Math.round(255 * color)
-            .toString(16)
-            .padStart(2, '0');
+        return Math.round(255 * color).toString(16).padStart(2, '0');
     };
     return `#${f(0)}${f(8)}${f(4)}`;
 }
@@ -58,6 +56,198 @@ function generateHarmoniousPalette() {
         primary: hslToHex(accentHue, 62 + Math.random() * 22, 62 + Math.random() * 12),
         text: hslToHex(baseHue, 18, 92 + Math.random() * 5),
     };
+}
+
+function MeoartistBody({
+    swatches,
+    savedCount,
+    onRoll,
+    onApply,
+    onCopyHex,
+    onSave,
+    onOpenSaved,
+}) {
+    const { isMicro, isStrip, isCompact, width, height } = useWidgetSize();
+    const isSingleRow = isMicro || isStrip || (height > 0 && height < 155);
+    const hideHexText = width > 0 && width < 210;
+
+    if (isSingleRow) {
+        return (
+            <Box
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.75,
+                    minWidth: 0,
+                }}
+            >
+                <Box
+                    sx={{
+                        flex: 1,
+                        height: '100%',
+                        minHeight: 42,
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(3, 1fr)',
+                        gap: 0.6,
+                    }}
+                >
+                    {swatches.map((s) => (
+                        <Box
+                            key={s.label}
+                            component="button"
+                            type="button"
+                            onClick={() => onCopyHex(s.hex)}
+                            title={`Copy ${s.hex}`}
+                            sx={{
+                                border: '1px solid color-mix(in srgb, var(--glass-ink) 16%, transparent)',
+                                outline: 'none',
+                                cursor: 'pointer',
+                                borderRadius: '12px',
+                                background: s.hex,
+                                transition: 'transform 0.14s ease',
+                                '&:active': { transform: 'scale(0.95)' },
+                            }}
+                        />
+                    ))}
+                </Box>
+                <PillButton variant="tint" size="sm" onClick={onRoll}>
+                    Roll
+                </PillButton>
+            </Box>
+        );
+    }
+
+    return (
+        <Box
+            sx={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 0.85,
+                minHeight: 0,
+            }}
+        >
+            <Box
+                sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 0.6,
+                    flexShrink: 0,
+                }}
+            >
+                {!isCompact && (
+                    <Typography
+                        noWrap
+                        sx={{
+                            fontSize: '0.84rem',
+                            fontWeight: 700,
+                            color: 'var(--color-text-muted)',
+                            letterSpacing: '-0.01em',
+                            pl: 0.25,
+                        }}
+                    >
+                        Meoartist
+                    </Typography>
+                )}
+
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, ml: isCompact ? 'auto' : 0 }}>
+                    <PillButton variant="neutral" size="sm" onClick={onRoll}>
+                        Roll
+                    </PillButton>
+                    <PillButton variant="tint" size="sm" onClick={onApply}>
+                        Apply
+                    </PillButton>
+                </Box>
+            </Box>
+
+            <Box
+                sx={{
+                    flex: 1,
+                    minHeight: 0,
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, 1fr)',
+                    gap: 0.75,
+                }}
+            >
+                {swatches.map((s) => {
+                    const ink = getContrastInk(s.hex);
+                    return (
+                        <Box
+                            key={s.label}
+                            component="button"
+                            type="button"
+                            onClick={() => onCopyHex(s.hex)}
+                            title={`Copy ${s.hex}`}
+                            sx={{
+                                border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
+                                outline: 'none',
+                                cursor: 'pointer',
+                                borderRadius: '14px',
+                                background: s.hex,
+                                color: ink,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                justifyContent: 'flex-end',
+                                p: 0.75,
+                                gap: 0.15,
+                                minHeight: 0,
+                                transition: 'transform 0.16s ease',
+                                '&:active': { transform: 'scale(0.96)' },
+                            }}
+                        >
+                            <Typography
+                                sx={{
+                                    fontSize: '0.62rem',
+                                    fontWeight: 700,
+                                    opacity: 0.74,
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.04em',
+                                }}
+                            >
+                                {s.label}
+                            </Typography>
+                            {!hideHexText && (
+                                <Typography
+                                    noWrap
+                                    sx={{
+                                        fontSize: '0.7rem',
+                                        fontWeight: 800,
+                                        fontVariantNumeric: 'tabular-nums',
+                                        maxWidth: '100%',
+                                    }}
+                                >
+                                    {s.hex.toUpperCase()}
+                                </Typography>
+                            )}
+                        </Box>
+                    );
+                })}
+            </Box>
+
+            <Box
+                sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexShrink: 0,
+                    gap: 0.6,
+                }}
+            >
+                <PillButton variant="neutral" size="sm" onClick={onSave}>
+                    + Save
+                </PillButton>
+                <PillButton variant="neutral" size="sm" onClick={onOpenSaved}>
+                    Saved ({savedCount})
+                </PillButton>
+            </Box>
+        </Box>
+    );
 }
 
 export default function MeoartistWidget() {
@@ -136,11 +326,7 @@ export default function MeoartistWidget() {
             showToast('Already saved');
             return;
         }
-        const entry = {
-            id: `pal-${Date.now()}`,
-            ...palette,
-        };
-        persistSaved([entry, ...saved]);
+        persistSaved([{ id: `pal-${Date.now()}`, ...palette }, ...saved]);
         showToast('Palette saved');
     };
 
@@ -156,141 +342,16 @@ export default function MeoartistWidget() {
 
     return (
         <>
-            <WidgetBase toastMessage={toast}>
-                <Box
-                    sx={{
-                        width: '100%',
-                        height: '100%',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: 0.9,
-                        minHeight: 0,
-                    }}
-                >
-                    {/* Top bar */}
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 0.75,
-                            flexShrink: 0,
-                        }}
-                    >
-                        <Typography
-                            sx={{
-                                fontSize: '0.84rem',
-                                fontWeight: 700,
-                                color: 'var(--color-text-muted)',
-                                letterSpacing: '-0.01em',
-                                pl: 0.25,
-                            }}
-                        >
-                            Meoartist
-                        </Typography>
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
-                            <PillButton variant="neutral" size="sm" onClick={handleRoll}>
-                                Roll
-                            </PillButton>
-                            <PillButton
-                                variant="tint"
-                                size="sm"
-                                onClick={() => handleApplyTheme(palette)}
-                            >
-                                Apply
-                            </PillButton>
-                        </Box>
-                    </Box>
-
-                    {/* 3-Color Interactive Swatch Strip */}
-                    <Box
-                        sx={{
-                            flex: 1,
-                            minHeight: 0,
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(3, 1fr)',
-                            gap: 0.75,
-                        }}
-                    >
-                        {swatches.map((s) => {
-                            const ink = getContrastInk(s.hex);
-                            return (
-                                <Box
-                                    key={s.label}
-                                    component="button"
-                                    type="button"
-                                    onClick={() => handleCopyHex(s.hex)}
-                                    title={`Copy ${s.hex}`}
-                                    sx={{
-                                        border: '1px solid color-mix(in srgb, var(--color-text) 14%, transparent)',
-                                        outline: 'none',
-                                        cursor: 'pointer',
-                                        borderRadius: '14px',
-                                        background: s.hex,
-                                        color: ink,
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        alignItems: 'center',
-                                        justifyContent: 'flex-end',
-                                        p: 0.85,
-                                        gap: 0.15,
-                                        minHeight: 0,
-                                        transition: 'transform 0.16s ease',
-                                        '&:active': { transform: 'scale(0.96)' },
-                                    }}
-                                >
-                                    <Typography
-                                        sx={{
-                                            fontSize: '0.64rem',
-                                            fontWeight: 700,
-                                            opacity: 0.72,
-                                            textTransform: 'uppercase',
-                                            letterSpacing: '0.04em',
-                                        }}
-                                    >
-                                        {s.label}
-                                    </Typography>
-                                    <Typography
-                                        noWrap
-                                        sx={{
-                                            fontSize: '0.72rem',
-                                            fontWeight: 800,
-                                            fontVariantNumeric: 'tabular-nums',
-                                            maxWidth: '100%',
-                                        }}
-                                    >
-                                        {s.hex.toUpperCase()}
-                                    </Typography>
-                                </Box>
-                            );
-                        })}
-                    </Box>
-
-                    {/* Bottom utility strip */}
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexShrink: 0,
-                            gap: 0.75,
-                        }}
-                    >
-                        <PillButton variant="neutral" size="sm" onClick={handleSavePalette}>
-                            + Save
-                        </PillButton>
-
-                        <PillButton
-                            variant="neutral"
-                            size="sm"
-                            onClick={() => setIsModalOpen(true)}
-                        >
-                            Saved ({saved.length})
-                        </PillButton>
-                    </Box>
-                </Box>
+            <WidgetBase toastMessage={toast} minRenderWidth={135} minRenderHeight={64}>
+                <MeoartistBody
+                    swatches={swatches}
+                    savedCount={saved.length}
+                    onRoll={handleRoll}
+                    onApply={() => handleApplyTheme(palette)}
+                    onCopyHex={handleCopyHex}
+                    onSave={handleSavePalette}
+                    onOpenSaved={() => setIsModalOpen(true)}
+                />
             </WidgetBase>
 
             <SystemModal
@@ -304,12 +365,7 @@ export default function MeoartistWidget() {
             >
                 {saved.length === 0 ? (
                     <Typography
-                        sx={{
-                            textAlign: 'center',
-                            color: 'var(--color-text-muted)',
-                            fontSize: '0.86rem',
-                            py: 2,
-                        }}
+                        sx={{ textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.86rem', py: 2 }}
                     >
                         No saved palettes yet. Roll until you find one you love!
                     </Typography>
@@ -319,11 +375,7 @@ export default function MeoartistWidget() {
                             <Box
                                 key={item.id}
                                 onClick={() => {
-                                    setPalette({
-                                        bg: item.bg,
-                                        primary: item.primary,
-                                        text: item.text,
-                                    });
+                                    setPalette({ bg: item.bg, primary: item.primary, text: item.text });
                                     setIsModalOpen(false);
                                 }}
                                 sx={{
@@ -332,9 +384,8 @@ export default function MeoartistWidget() {
                                     justifyContent: 'space-between',
                                     gap: 1.25,
                                     p: 1.1,
-                                    borderRadius: 'var(--rad-md)',
-                                    border: '1px solid var(--color-glass-border)',
-                                    background: 'color-mix(in srgb, var(--color-bg) 42%, transparent)',
+                                    borderRadius: 'var(--rad-inner, 14px)',
+                                    background: 'color-mix(in srgb, var(--glass-ink) 6%, transparent)',
                                     cursor: 'pointer',
                                 }}
                             >
@@ -343,55 +394,38 @@ export default function MeoartistWidget() {
                                         <Box
                                             key={`${item.id}-${i}`}
                                             sx={{
-                                                width: 26,
-                                                height: 26,
+                                                width: 24,
+                                                height: 24,
                                                 borderRadius: '8px',
                                                 background: hex,
-                                                border:
-                                                    '1px solid color-mix(in srgb, var(--color-text) 18%, transparent)',
+                                                border: '1px solid var(--color-glass-white)',
                                             }}
                                         />
                                     ))}
                                 </Box>
 
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                    <Button
-                                        size="small"
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                                    <PillButton
+                                        variant="tint"
+                                        size="sm"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             handleApplyTheme(item);
                                             setIsModalOpen(false);
                                         }}
-                                        sx={{
-                                            minWidth: 0,
-                                            px: 1.2,
-                                            color: 'var(--color-primary)',
-                                            fontSize: '0.74rem',
-                                            fontWeight: 700,
-                                            textTransform: 'none',
-                                            borderRadius: 'var(--rad-pill)',
-                                        }}
                                     >
                                         Apply
-                                    </Button>
-                                    <Button
-                                        size="small"
+                                    </PillButton>
+                                    <PillButton
+                                        variant="danger"
+                                        size="sm"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             handleDeletePalette(item.id);
                                         }}
-                                        sx={{
-                                            minWidth: 0,
-                                            px: 1,
-                                            color: 'var(--color-text-muted)',
-                                            fontSize: '0.74rem',
-                                            fontWeight: 700,
-                                            textTransform: 'none',
-                                            borderRadius: 'var(--rad-pill)',
-                                        }}
                                     >
                                         Remove
-                                    </Button>
+                                    </PillButton>
                                 </Box>
                             </Box>
                         ))}
