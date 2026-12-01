@@ -1,10 +1,11 @@
 // src/tabs/home/grid/Grid.jsx
-import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, useContext, Suspense } from 'react';
 import GridLayout from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import Button from '@mui/material/Button';
 import { PillButton } from '@ui/Button';
+import { UserDataContext } from '@/hooks/userDataContext';
 import { WIDGET_DICTIONARY } from '@widgets/WidgetRegistry';
 import { GlassSkeleton } from '@ui/Skeleton';
 import EditGridBar from './EditGridBar';
@@ -152,6 +153,17 @@ const CornerResizeArc = () => (
 // =============================================================================
 // GRID ENGINE & WORKSPACE MANAGER
 // =============================================================================
+const DEFAULT_WIDGET_GAP = 10;
+
+const readCachedWidgetGap = () => {
+    try {
+        const raw = Number(localStorage.getItem('billu_widget_gap'));
+        return Number.isFinite(raw) && raw >= 6 && raw <= 20 ? raw : DEFAULT_WIDGET_GAP;
+    } catch {
+        return DEFAULT_WIDGET_GAP;
+    }
+};
+
 export default function Grid({
     userLayout = [],
     isEditMode,
@@ -160,6 +172,11 @@ export default function Grid({
     onEnterEditMode,
     setInspectedWidgetId,
 }) {
+    const { profile } = useContext(UserDataContext);
+    const widgetGap =
+        typeof profile?.preferences?.widgetGap === 'number'
+            ? profile.preferences.widgetGap
+            : readCachedWidgetGap();
     const [liveLayout, setLiveLayout] = useState(userLayout);
     const [layoutMemory, setLayoutMemory] = useState({});
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -463,10 +480,10 @@ export default function Grid({
         [validItems, isEditMode, activeWidgetId, isMobileViewport]
     );
 
-    // Stable RGL v2 config objects
+    // Stable RGL v2 config objects (driven by Appearance → Widget Gap slider, default 10px)
     const gridConfig = useMemo(
-        () => ({ cols: 12, rowHeight: 120, margin: [16, 16] }),
-        []
+        () => ({ cols: 12, rowHeight: 120, margin: [widgetGap, widgetGap] }),
+        [widgetGap]
     );
     const dragConfig = useMemo(
         () => ({

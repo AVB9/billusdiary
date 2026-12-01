@@ -23,7 +23,7 @@ export const BILLU_BLOG_POSTS = [
                 id: 'core-spaces',
                 heading: 'Five Focused Spaces',
                 bullets: [
-                    'Home: An interactive 3D sleeping cat companion above a free-form widget grid (Scratchpad, TODO, Goal, Focus Standby Mode, Habits, Booknook, Meoartist, Wordle, and Trivia).',
+                    'Home: An interactive 3D sleeping cat companion above a free-form widget grid (Scratchpad, TODO, Goal, Focus Mode, Habits, Booknook, Meoartist, Wordle, and Trivia).',
                     'Todo: Subject-grouped daily tasks with paw-to-scratch status cycling, mobile drag reordering, desktop Kanban, and instant tomorrow shifting.',
                     'Journal: A borderless daily writing canvas with Day Review mood pills that collapse into a clean floating dock.',
                     'Planner: Calendar-anchored target scheduling linked to your subjects and ultimate goal countdown.',

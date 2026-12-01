@@ -841,6 +841,61 @@ export default function SettingsTab({ uid, isActive = true }) {
 
                             <Divider sx={styles.rowDivider} />
 
+                            {/* WIDGET GAP SLIDER (6px – 20px, default 10px) */}
+                            <Box sx={{ px: '16px', py: '12px' }}>
+                                <Box
+                                    sx={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        mb: 0.5,
+                                    }}
+                                >
+                                    <Typography sx={styles.rowLabel}>Widget Gap</Typography>
+                                    <Typography
+                                        sx={{
+                                            fontSize: '0.82rem',
+                                            fontWeight: 700,
+                                            color: 'var(--color-text-muted)',
+                                            fontVariantNumeric: 'tabular-nums',
+                                        }}
+                                    >
+                                        {profile.preferences.widgetGap ?? 10}px
+                                    </Typography>
+                                </Box>
+                                <Slider
+                                    aria-label="Home widget gap"
+                                    min={6}
+                                    max={20}
+                                    step={2}
+                                    value={profile.preferences.widgetGap ?? 10}
+                                    onChange={(_, val) => {
+                                        const nextGap = Number(val);
+                                        try {
+                                            localStorage.setItem('billu_widget_gap', String(nextGap));
+                                        } catch {
+                                            // ignore storage quota
+                                        }
+                                        handlePreferenceToggle('widgetGap', nextGap);
+                                    }}
+                                    sx={{
+                                        color: 'var(--color-primary)',
+                                        py: 1,
+                                        '& .MuiSlider-thumb': {
+                                            backgroundColor: 'var(--color-text)',
+                                            width: 20,
+                                            height: 20,
+                                        },
+                                        '& .MuiSlider-rail': {
+                                            opacity: 0.25,
+                                            backgroundColor: 'var(--glass-ink)',
+                                        },
+                                    }}
+                                />
+                            </Box>
+
+                            <Divider sx={styles.rowDivider} />
+
                             {/* SINGLE UNIFIED SAVE THEME TRIGGER */}
                             <Box
                                 sx={{
