@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import WidgetBase from '@widgets/WidgetBase';
 import { useWidgetSize } from '@widgets/useWidgetSize';
+import { PillButton } from '@ui/Button';
 import BotanicalCanopy from '@layout/BotanicalCanopy';
 import FloatingBouquet from '@layout/FloatingBouquet';
 import SleepingCatCanvas from '@layout/SleepingCat';
@@ -1390,23 +1391,17 @@ function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch
                     </Typography>
                 </Box>
 
-                <Box
-                    sx={{
-                        position: 'relative',
-                        zIndex: 1,
-                        px: 1.5,
-                        py: 0.55,
-                        borderRadius: 'var(--rad-pill)',
-                        background: 'color-mix(in srgb, var(--color-primary) 22%, transparent)',
-                        border: '1px solid color-mix(in srgb, var(--color-primary) 35%, transparent)',
-                        color: 'var(--color-primary)',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        flexShrink: 0,
+                <PillButton
+                    variant="tint"
+                    size="sm"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onLaunch('clock');
                     }}
+                    sx={{ position: 'relative', zIndex: 1, flexShrink: 0 }}
                 >
                     Focus
-                </Box>
+                </PillButton>
             </Box>
         );
     }
@@ -1535,27 +1530,15 @@ function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch
                         sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}
                     >
                         {['25', '50'].map((mins) => (
-                            <Box
+                            <PillButton
                                 key={mins}
-                                component="button"
-                                type="button"
+                                variant="neutral"
+                                size="sm"
+                                fullWidth
                                 onClick={() => onLaunch(mins)}
-                                sx={{
-                                    flex: 1,
-                                    border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    height: '28px',
-                                    borderRadius: 'var(--rad-pill)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.74rem',
-                                    fontWeight: 700,
-                                    background: 'color-mix(in srgb, var(--color-bg) 34%, transparent)',
-                                    color: 'var(--color-text)',
-                                }}
                             >
                                 {mins}m
-                            </Box>
+                            </PillButton>
                         ))}
                     </Box>
                 </Box>
@@ -1649,49 +1632,19 @@ function FocusCardBody({ now, totalFocusedSeconds, todayFocusedSeconds, onLaunch
                     onClick={(e) => e.stopPropagation()}
                     sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.65 }}
                 >
-                    <Box
-                        component="button"
-                        type="button"
-                        onClick={() => onLaunch('clock')}
-                        sx={{
-                            border: 'none',
-                            outline: 'none',
-                            cursor: 'pointer',
-                            height: '30px',
-                            px: 1.75,
-                            borderRadius: 'var(--rad-pill)',
-                            fontFamily: 'inherit',
-                            fontSize: '0.76rem',
-                            fontWeight: 800,
-                            background: 'var(--color-primary)',
-                            color: 'var(--color-bg)',
-                        }}
-                    >
+                    <PillButton variant="solid" size="sm" onClick={() => onLaunch('clock')}>
                         Start Focus
-                    </Box>
+                    </PillButton>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
                         {['25', '50'].map((mins) => (
-                            <Box
+                            <PillButton
                                 key={mins}
-                                component="button"
-                                type="button"
+                                variant="neutral"
+                                size="sm"
                                 onClick={() => onLaunch(mins)}
-                                sx={{
-                                    border: '1px solid color-mix(in srgb, var(--glass-ink) 14%, transparent)',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    height: '26px',
-                                    px: 1.25,
-                                    borderRadius: 'var(--rad-pill)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.72rem',
-                                    fontWeight: 700,
-                                    background: 'color-mix(in srgb, var(--color-bg) 34%, transparent)',
-                                    color: 'var(--color-text)',
-                                }}
                             >
                                 {mins}m
-                            </Box>
+                            </PillButton>
                         ))}
                     </Box>
                 </Box>

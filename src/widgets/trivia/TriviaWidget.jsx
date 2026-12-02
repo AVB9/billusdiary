@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
+import { PillButton } from '@ui/Button';
 import SquadSheet from '@modals/SquadSheet';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
@@ -157,52 +158,16 @@ export default function TriviaWidget() {
                         </Typography>
 
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85, mt: 0.4 }}>
-                            <Box
-                                component="button"
-                                type="button"
-                                onClick={startRound}
-                                sx={{
-                                    border: 'none',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    px: 2.4,
-                                    py: 0.8,
-                                    borderRadius: '14px',
-                                    background: 'var(--color-primary)',
-                                    color: 'var(--color-bg)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.82rem',
-                                    fontWeight: 800,
-                                    '&:active': { transform: 'scale(0.95)' },
-                                }}
-                            >
+                            <PillButton variant="solid" size="md" onClick={startRound}>
                                 Play Now
-                            </Box>
-                            <Box
-                                component="button"
-                                type="button"
+                            </PillButton>
+                            <PillButton
+                                variant={squadCode ? 'tint' : 'neutral'}
+                                size="md"
                                 onClick={() => setIsSquadOpen(true)}
-                                sx={{
-                                    border: 'none',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    px: 1.6,
-                                    py: 0.8,
-                                    borderRadius: '14px',
-                                    background: squadCode
-                                        ? 'color-mix(in srgb, var(--color-primary) 18%, transparent)'
-                                        : 'color-mix(in srgb, var(--color-text) 10%, transparent)',
-                                    color: squadCode
-                                        ? 'var(--color-primary)'
-                                        : 'var(--color-text-muted)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.8rem',
-                                    fontWeight: 700,
-                                    '&:active': { transform: 'scale(0.95)' },
-                                }}
                             >
                                 {squadCode ? `Squad · ${squadCode}` : 'Squad'}
-                            </Box>
+                            </PillButton>
                         </Box>
                     </Box>
                 )}
@@ -355,48 +320,21 @@ export default function TriviaWidget() {
                                         '&:focus': { borderColor: 'var(--color-primary)' },
                                     }}
                                 />
-                                <Box
-                                    component="button"
+                                <PillButton
                                     type="submit"
+                                    variant="solid"
+                                    size="sm"
                                     disabled={!answerInput.trim()}
-                                    sx={{
-                                        border: 'none',
-                                        outline: 'none',
-                                        cursor: answerInput.trim() ? 'pointer' : 'default',
-                                        px: 1.4,
-                                        py: 0.8,
-                                        borderRadius: '12px',
-                                        background: 'var(--color-primary)',
-                                        color: 'var(--color-bg)',
-                                        fontFamily: 'inherit',
-                                        fontSize: '0.78rem',
-                                        fontWeight: 700,
-                                        opacity: answerInput.trim() ? 1 : 0.45,
-                                    }}
                                 >
                                     Go
-                                </Box>
-                                <Box
-                                    component="button"
-                                    type="button"
+                                </PillButton>
+                                <PillButton
+                                    variant="neutral"
+                                    size="sm"
                                     onClick={() => handleSubmit(true)}
-                                    sx={{
-                                        border: 'none',
-                                        outline: 'none',
-                                        cursor: 'pointer',
-                                        px: 1.1,
-                                        py: 0.8,
-                                        borderRadius: '12px',
-                                        background:
-                                            'color-mix(in srgb, var(--color-text) 8%, transparent)',
-                                        color: 'var(--color-text-muted)',
-                                        fontFamily: 'inherit',
-                                        fontSize: '0.76rem',
-                                        fontWeight: 700,
-                                    }}
                                 >
                                     Skip
-                                </Box>
+                                </PillButton>
                             </Box>
                         )}
                     </Box>
@@ -437,47 +375,16 @@ export default function TriviaWidget() {
                             {source === 'online' ? 'Live deck' : 'Offline deck'}
                         </Typography>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85, mt: 0.4 }}>
-                            <Box
-                                component="button"
-                                type="button"
-                                onClick={startRound}
-                                sx={{
-                                    border: 'none',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    px: 2.1,
-                                    py: 0.75,
-                                    borderRadius: '14px',
-                                    background: 'var(--color-primary)',
-                                    color: 'var(--color-bg)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.8rem',
-                                    fontWeight: 800,
-                                }}
-                            >
+                            <PillButton variant="solid" size="md" onClick={startRound}>
                                 Play Again
-                            </Box>
-                            <Box
-                                component="button"
-                                type="button"
+                            </PillButton>
+                            <PillButton
+                                variant="neutral"
+                                size="md"
                                 onClick={() => setIsSquadOpen(true)}
-                                sx={{
-                                    border: 'none',
-                                    outline: 'none',
-                                    cursor: 'pointer',
-                                    px: 1.5,
-                                    py: 0.75,
-                                    borderRadius: '14px',
-                                    background:
-                                        'color-mix(in srgb, var(--color-text) 10%, transparent)',
-                                    color: 'var(--color-text-muted)',
-                                    fontFamily: 'inherit',
-                                    fontSize: '0.78rem',
-                                    fontWeight: 700,
-                                }}
                             >
                                 Leaderboard
-                            </Box>
+                            </PillButton>
                         </Box>
                     </Box>
                 )}

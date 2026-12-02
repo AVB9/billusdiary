@@ -1,5 +1,5 @@
 // src/widgets/habits/HabitsWidget.jsx
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -7,6 +7,7 @@ import WidgetBase from '@widgets/WidgetBase';
 import { useWidgetSize } from '@widgets/useWidgetSize';
 import { PillButton } from '@ui/Button';
 import GlassInput from '@ui/GlassInput';
+import EditableListRow from '@ui/EditableListRow';
 import SystemModal from '@modals/SystemModal';
 import { UserDataContext } from '@/hooks/userDataContext';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
@@ -317,10 +318,14 @@ export default function HabitsWidget() {
     const [habits, setHabits] = useState([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [draftName, setDraftName] = useState('');
+    const [editingHabitId, setEditingHabitId] = useState(null);
+    const [editName, setEditName] = useState('');
     const [toast, setToast] = useState('');
+    const pendingWriteUntilRef = useRef(0);
 
     useEffect(() => {
         const unsub = subscribeToWidgetDoc(uid, WIDGET_KEY, DEFAULT_DATA, (next) => {
+            if (Date.now() < pendingWriteUntilRef.current) return;
             if (Array.isArray(next?.habits)) {
                 setHabits(next.habits);
             }
@@ -334,10 +339,19 @@ export default function HabitsWidget() {
     }, []);
 
     const persist = useCallback(
-        async (nextHabits) => {
-            setHabits(nextHabits);
+        async (nextHabitsOrUpdater) => {
+            pendingWriteUntilRef.current = Date.now() + 1800;
+            let resolved;
+            setHabits((prev) => {
+                resolved =
+                    typeof nextHabitsOrUpdater === 'function'
+                        ? nextHabitsOrUpdater(prev)
+                        : nextHabitsOrUpdater;
+                return resolved;
+            });
+            if (!resolved) return;
             try {
-                await saveWidgetDoc(uid, WIDGET_KEY, { habits: nextHabits });
+                await saveWidgetDoc(uid, WIDGET_KEY, { habits: resolved });
             } catch {
                 showToast('Saved locally');
             }
@@ -350,28 +364,49 @@ export default function HabitsWidget() {
             if (typeof navigator !== 'undefined' && navigator.vibrate) {
                 navigator.vibrate(12);
             }
-            const nextHabits = habits.map((h) => {
-                if (h.id !== habitId) return h;
-                const nextHistory = { ...(h.history || {}) };
-                if (nextHistory[todayKey]) delete nextHistory[todayKey];
-                else nextHistory[todayKey] = true;
-                return { ...h, history: nextHistory };
-            });
-            persist(nextHabits);
+            persist((prev) =>
+                prev.map((h) => {
+                    if (h.id !== habitId) return h;
+                    const nextHistory = { ...(h.history || {}) };
+                    if (nextHistory[todayKey]) delete nextHistory[todayKey];
+                    else nextHistory[todayKey] = true;
+                    return { ...h, history: nextHistory };
+                })
+            );
         },
-        [habits, todayKey, persist]
+        [todayKey, persist]
     );
 
     const handleAddHabit = () => {
         const name = draftName.trim();
         if (!name) return;
-        persist([...habits, { id: `habit-${Date.now()}`, name, history: {} }]);
+        persist((prev) => [...prev, { id: `habit-${Date.now()}`, name, history: {} }]);
         setDraftName('');
         showToast('Habit added');
     };
 
-    const handleDeleteHabit = (habitId) => {
-        persist(habits.filter((h) => h.id !== habitId));
+    const handleCommitEditHabit = (habitId) => {
+        const cleaned = editName.trim();
+        if (!cleaned) {
+            setEditingHabitId(null);
+            return;
+        }
+        persist((prev) => prev.map((h) => (h.id === habitId ? { ...h, name: cleaned } : h)));
+        setEditingHabitId(null);
+        showToast('Habit updated');
+    };
+
+    const handleDeleteEditingHabit = () => {
+        if (!editingHabitId) return;
+        const targetId = editingHabitId;
+        persist((prev) => prev.filter((h) => h.id !== targetId));
+        setEditingHabitId(null);
+        showToast('Habit removed');
+    };
+
+    const handleCloseModal = () => {
+        setEditingHabitId(null);
+        setIsModalOpen(false);
     };
 
     const doneCount = useMemo(
@@ -393,12 +428,19 @@ export default function HabitsWidget() {
 
             <SystemModal
                 isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
+                onClose={handleCloseModal}
                 title="Daily Habits"
                 subtitle="Simple daily check-ins with automatic streaks"
-                onConfirm={draftName.trim() ? handleAddHabit : () => setIsModalOpen(false)}
+                onConfirm={draftName.trim() ? handleAddHabit : handleCloseModal}
                 confirmText={draftName.trim() ? 'Add Habit' : 'Done'}
                 cancelText="Close"
+                customLeftAction={
+                    editingHabitId ? (
+                        <PillButton variant="danger" size="sm" onClick={handleDeleteEditingHabit}>
+                            Delete
+                        </PillButton>
+                    ) : null
+                }
             >
                 <Stack spacing={2}>
                     <GlassInput
@@ -420,39 +462,58 @@ export default function HabitsWidget() {
                         <Stack spacing={0.85}>
                             {habits.map((h) => {
                                 const streak = computeStreak(h.history, todayKey);
+                                const isDone = Boolean(h.history?.[todayKey]);
+                                const isEditing = editingHabitId === h.id;
                                 return (
-                                    <Box
+                                    <EditableListRow
                                         key={h.id}
-                                        sx={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: 1,
-                                            px: 1.4,
-                                            py: 1,
-                                            borderRadius: 'var(--rad-inner, 14px)',
-                                            background: 'color-mix(in srgb, var(--glass-ink) 6%, transparent)',
+                                        isActive={isDone}
+                                        isEditing={isEditing}
+                                        title={h.name}
+                                        subtitle={streak > 0 ? `${streak}-day streak` : 'No active streak'}
+                                        onSelect={() => handleToggleHabit(h.id)}
+                                        onStartEdit={() => {
+                                            setEditingHabitId(h.id);
+                                            setEditName(h.name);
                                         }}
-                                    >
-                                        <Box sx={{ minWidth: 0 }}>
-                                            <Typography
-                                                noWrap
-                                                sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--color-text)' }}
-                                            >
-                                                {h.name}
-                                            </Typography>
-                                            <Typography sx={{ fontSize: '0.73rem', color: 'var(--color-text-muted)' }}>
-                                                {streak > 0 ? `${streak}-day streak` : 'No active streak'}
-                                            </Typography>
-                                        </Box>
-                                        <PillButton
-                                            variant="danger"
-                                            size="sm"
-                                            onClick={() => handleDeleteHabit(h.id)}
-                                        >
-                                            Remove
-                                        </PillButton>
-                                    </Box>
+                                        onSaveEdit={() => handleCommitEditHabit(h.id)}
+                                        renderEditContent={() => (
+                                            <Box
+                                                component="input"
+                                                type="search"
+                                                autoComplete="off"
+                                                autoCorrect="off"
+                                                spellCheck={false}
+                                                enterKeyHint="done"
+                                                data-lpignore="true"
+                                                data-1p-ignore="true"
+                                                data-form-type="other"
+                                                value={editName}
+                                                maxLength={48}
+                                                onChange={(e) => setEditName(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    e.stopPropagation();
+                                                    if (e.key === 'Enter') {
+                                                        handleCommitEditHabit(h.id);
+                                                    } else if (e.key === 'Escape') {
+                                                        setEditingHabitId(null);
+                                                    }
+                                                }}
+                                                sx={{
+                                                    width: '100%',
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    borderBottom: '1px solid var(--color-primary)',
+                                                    outline: 'none',
+                                                    color: 'var(--color-text)',
+                                                    fontFamily: 'inherit',
+                                                    fontSize: '0.86rem',
+                                                    fontWeight: 700,
+                                                    py: 0.25,
+                                                }}
+                                            />
+                                        )}
+                                    />
                                 );
                             })}
                         </Stack>

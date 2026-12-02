@@ -162,6 +162,7 @@ export default function SettingsTab({ uid, isActive = true }) {
         bgImage,
         autoPalette,
         savedThemes,
+        hasUnsavedChanges,
         previewColor,
         previewFrost,
         previewWidgetGap,
@@ -926,7 +927,7 @@ export default function SettingsTab({ uid, isActive = true }) {
 
                             <Divider sx={styles.rowDivider} />
 
-                            {/* SINGLE UNIFIED SAVE THEME TRIGGER */}
+                            {/* SINGLE UNIFIED SAVE THEME TRIGGER (disabled when no unsaved theme edits) */}
                             <Box
                                 sx={{
                                     px: '16px',
@@ -939,7 +940,7 @@ export default function SettingsTab({ uid, isActive = true }) {
                                     variant="tint"
                                     size="md"
                                     onClick={() => setIsThemesSheetOpen(true)}
-                                    disabled={isSavingTheme}
+                                    disabled={isSavingTheme || !hasUnsavedChanges}
                                 >
                                     {isSavingTheme ? 'Saving...' : 'Save Theme'}
                                 </PillButton>

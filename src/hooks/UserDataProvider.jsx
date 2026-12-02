@@ -89,22 +89,18 @@ export default function UserDataProvider({ uid, children }) {
     const subjectsLoading = Boolean(uid) && subjectsState.uid !== uid && !subjectsState.error;
     const subjectsError = uid && subjectsState.uid === uid ? subjectsState.error : null;
 
-    // Per-device theme: honor this device's saved theme if present so different devices can use different themes
-    const localDeviceTheme = getCachedTheme();
-    const effectiveTheme = localDeviceTheme || profile.theme || DEFAULT_THEME;
-    const themePrimary = effectiveTheme.primary;
-    const themeBg = effectiveTheme.bg;
-    const themeText = effectiveTheme.text;
-    const themeBgFrost = effectiveTheme.bgFrost ?? DEFAULT_THEME.bgFrost;
-
+    // Strictly device-specific appearance & theme: hydrate once on mount from this device only
+    // (never overwritten by Firestore profile.theme snapshots from other devices)
     useEffect(() => {
+        const deviceTheme = getCachedTheme() || DEFAULT_THEME;
         applyThemeToDOM({
-            primary: themePrimary,
-            bg: themeBg,
-            text: themeText,
-            bgFrost: themeBgFrost,
+            primary: deviceTheme.primary,
+            bg: deviceTheme.bg,
+            text: deviceTheme.text,
+            bgFrost: deviceTheme.bgFrost ?? DEFAULT_THEME.bgFrost,
+            widgetGap: deviceTheme.widgetGap ?? DEFAULT_THEME.widgetGap,
         });
-    }, [themePrimary, themeBg, themeText, themeBgFrost]);
+    }, []);
 
     const value = useMemo(
         () => ({

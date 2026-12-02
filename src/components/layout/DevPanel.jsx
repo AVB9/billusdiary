@@ -11,6 +11,42 @@ import { loginWithGoogle, loginAsGuest, logoutUser } from '../../services/auth';
 
 const DEBUG_STYLE_ID = 'billu-dev-widget-outlines';
 
+const WIDGET_SHORT_CODES = {
+    'goal-countdown': 'GOAL',
+    'weekly-stats': 'TODO',
+    'focus-clock': 'FOCUS',
+    'daily-habits': 'HABIT',
+    booknook: 'BOOK',
+    scratchpad: 'PAD',
+    meoartist: 'ART',
+    wordle: 'WORDLE',
+    trivia: 'TRIVIA',
+};
+
+const WIDGET_STANDALONE_ROUTES = {
+    'goal-countdown': '/goal',
+    'weekly-stats': '/todo',
+    'focus-clock': '/focus',
+    'daily-habits': '/habits',
+    booknook: '/booknook',
+    scratchpad: '/scratchpad',
+    meoartist: '/meoartist',
+    wordle: '/wordle',
+    trivia: '/trivia',
+};
+
+function buildWidgetSizeCode(widget) {
+    if (!widget) return '';
+    const short =
+        WIDGET_SHORT_CODES[widget.type] ||
+        String(widget.type || 'WGT')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '')
+            .slice(0, 5);
+    const vp = typeof window !== 'undefined' && window.innerWidth < 768 ? 'M' : 'D';
+    return `${short}-${vp}-${widget.w}x${widget.h}`;
+}
+
 function readWidgetStorageEntries() {
     if (typeof window === 'undefined') return [];
     const entries = [];
@@ -91,6 +127,7 @@ export default function DevPanel({ user }) {
         syncScope: 'unknown',
     });
     const [devNote, setDevNote] = useState('');
+    const [copiedCode, setCopiedCode] = useState(false);
 
     // Storage inspector state
     const [storageEntries, setStorageEntries] = useState(() => readWidgetStorageEntries());
@@ -434,7 +471,13 @@ export default function DevPanel({ user }) {
                                     </Button>
                                     <Button
                                         size="small"
-                                        onClick={() => window.open('/wordle', '_blank')}
+                                        onClick={() => {
+                                            const route =
+                                                (selectedWidget &&
+                                                    WIDGET_STANDALONE_ROUTES[selectedWidget.type]) ||
+                                                '/wordle';
+                                            window.open(route, '_blank');
+                                        }}
                                         sx={{
                                             fontSize: '0.68rem',
                                             fontWeight: 700,
@@ -446,7 +489,9 @@ export default function DevPanel({ user }) {
                                             flexShrink: 0,
                                         }}
                                     >
-                                        /wordle
+                                        {(selectedWidget &&
+                                            WIDGET_STANDALONE_ROUTES[selectedWidget.type]) ||
+                                            '/wordle'}
                                     </Button>
                                 </Box>
 
@@ -459,17 +504,57 @@ export default function DevPanel({ user }) {
                                                 p: 1.15,
                                             }}
                                         >
-                                            <Typography
+                                            <Box
                                                 sx={{
-                                                    fontWeight: 900,
-                                                    color: '#10B981',
-                                                    fontSize: '0.78rem',
-                                                    letterSpacing: '0.6px',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: 1,
                                                     mb: 0.75,
                                                 }}
                                             >
-                                                {selectedWidget.type}
-                                            </Typography>
+                                                <Typography
+                                                    sx={{
+                                                        fontWeight: 900,
+                                                        color: '#10B981',
+                                                        fontSize: '0.78rem',
+                                                        letterSpacing: '0.6px',
+                                                    }}
+                                                >
+                                                    {selectedWidget.type}
+                                                </Typography>
+                                                <Box
+                                                    component="button"
+                                                    type="button"
+                                                    title="Click to copy widget size code"
+                                                    onClick={() => {
+                                                        const code = buildWidgetSizeCode(selectedWidget);
+                                                        navigator.clipboard?.writeText(code).catch(() => {});
+                                                        setCopiedCode(true);
+                                                        window.setTimeout(() => setCopiedCode(false), 1400);
+                                                    }}
+                                                    sx={{
+                                                        border: 'none',
+                                                        outline: 'none',
+                                                        cursor: 'pointer',
+                                                        px: 1,
+                                                        py: 0.3,
+                                                        borderRadius: '999px',
+                                                        fontFamily: 'monospace',
+                                                        fontSize: '0.7rem',
+                                                        fontWeight: 800,
+                                                        background: copiedCode
+                                                            ? '#10B981'
+                                                            : 'rgba(96, 165, 250, 0.2)',
+                                                        color: copiedCode ? '#000' : '#93C5FD',
+                                                        transition: 'background 0.16s ease, color 0.16s ease',
+                                                    }}
+                                                >
+                                                    {copiedCode
+                                                        ? 'Copied!'
+                                                        : buildWidgetSizeCode(selectedWidget)}
+                                                </Box>
+                                            </Box>
                                             <TelemetryRow
                                                 label="Grid Span"
                                                 value={`${selectedWidget.w} × ${selectedWidget.h}`}

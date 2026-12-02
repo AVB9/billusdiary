@@ -197,7 +197,7 @@ function GoalBody({ activeGoal, onOpenModal }) {
     const isNarrow = width > 0 && width < 220;
     const isBoard = width >= 340 && height >= 240;
 
-    // 1. MINI (narrow 1-row, e.g. 155x100 / 177x123 — shows "<N> days left" cleanly without "d")
+    // 1. MINI (narrow 1-row, e.g. 151x98 / 173x120 — scaled match of the wide/multi-row Goal layout)
     if (isSingleRow && isNarrow) {
         return (
             <Box
@@ -213,41 +213,74 @@ function GoalBody({ activeGoal, onOpenModal }) {
                     justifyContent: 'space-between',
                     cursor: 'pointer',
                     userSelect: 'none',
-                    px: 0.5,
-                    py: 0.3,
+                    px: 0.45,
+                    py: 0.2,
                 }}
             >
-                <Typography
-                    noWrap
-                    sx={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--color-text-muted)' }}
-                >
-                    {activeGoal.title}
-                </Typography>
-
-                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
                     <Typography
                         sx={{
-                            fontSize: 'clamp(1.38rem, 17cqw, 1.8rem)',
+                            fontSize: '0.6rem',
                             fontWeight: 800,
-                            lineHeight: 1,
-                            letterSpacing: '-0.03em',
+                            letterSpacing: '0.09em',
+                            textTransform: 'uppercase',
                             color: 'var(--color-primary)',
-                            fontVariantNumeric: 'tabular-nums',
-                            flexShrink: 0,
+                            lineHeight: 1,
                         }}
                     >
-                        {info.num}
+                        Goal
                     </Typography>
                     <Typography
                         noWrap
                         sx={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
+                            fontSize: '0.62rem',
+                            fontWeight: 600,
                             color: 'var(--color-text-muted)',
                             lineHeight: 1,
                         }}
                     >
-                        {info.sublabel}
+                        {formatCompactDate(activeGoal.targetDate)}
+                    </Typography>
+                </Box>
+
+                <Box sx={{ my: 'auto', minWidth: 0 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.45, minWidth: 0 }}>
+                        <Typography
+                            sx={{
+                                fontSize: 'clamp(1.28rem, 16cqw, 1.62rem)',
+                                fontWeight: 800,
+                                lineHeight: 0.98,
+                                letterSpacing: '-0.03em',
+                                color: 'var(--color-text)',
+                                fontVariantNumeric: 'tabular-nums',
+                                flexShrink: 0,
+                            }}
+                        >
+                            {info.num}
+                        </Typography>
+                        <Typography
+                            noWrap
+                            sx={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                color: 'var(--color-primary)',
+                                lineHeight: 1,
+                            }}
+                        >
+                            {info.sublabel}
+                        </Typography>
+                    </Box>
+                    <Typography
+                        noWrap
+                        sx={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: 'var(--color-text-muted)',
+                            mt: 0.25,
+                            lineHeight: 1.15,
+                        }}
+                    >
+                        {activeGoal.title}
                     </Typography>
                 </Box>
 
@@ -507,9 +540,11 @@ export default function HorizonWidget() {
     const [editDate, setEditDate] = useState('');
 
     const [toast, setToast] = useState('');
+    const pendingWriteUntilRef = useRef(0);
 
     useEffect(() => {
         const unsub = subscribeToWidgetDoc(uid, WIDGET_KEY, DEFAULT_DATA, (next) => {
+            if (Date.now() < pendingWriteUntilRef.current) return;
             if (next && Array.isArray(next.goals)) {
                 setData({
                     goals: next.goals,
@@ -532,6 +567,7 @@ export default function HorizonWidget() {
 
     const persist = useCallback(
         async (nextData) => {
+            pendingWriteUntilRef.current = Date.now() + 1800;
             setData(nextData);
             try {
                 await saveWidgetDoc(uid, WIDGET_KEY, nextData);

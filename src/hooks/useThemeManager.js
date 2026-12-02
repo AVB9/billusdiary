@@ -7,9 +7,9 @@ import {
     getCachedTheme,
     getSavedBgImage,
     setSavedBgImage,
+    THEME_UPDATED_EVENT,
 } from '@services/userdb';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
-import { useUserProfile } from '@/hooks/useUserProfile';
 import { extractGhibliPalette } from '@/utils/paletteExtractor';
 
 export const THEME_PRESETS = {
@@ -71,9 +71,8 @@ function compressImageToDataUrl(file, maxDimension = 1600, quality = 0.82) {
 }
 
 export function useThemeManager(uid) {
-    const { profile } = useUserProfile(uid);
-    // Per-device active theme: prefer this device's cached theme so each device can wear its own theme
-    const savedTheme = getCachedTheme() || profile.theme || DEFAULT_THEME;
+    // Strictly device-specific active theme & appearance (never pulled from or overwritten by Firestore)
+    const [savedTheme, setSavedTheme] = useState(() => getCachedTheme() || DEFAULT_THEME);
     const savedKey = `${savedTheme.primary}|${savedTheme.bg}|${savedTheme.text}|${savedTheme.bgFrost ?? DEFAULT_THEME.bgFrost}|${savedTheme.widgetGap ?? DEFAULT_THEME.widgetGap}`;
 
     const [draftState, setDraftState] = useState(null);
@@ -86,8 +85,17 @@ export function useThemeManager(uid) {
         const onBgChange = (e) => {
             setBgImage(typeof e.detail === 'string' ? e.detail : getSavedBgImage());
         };
+        const onThemeChange = (e) => {
+            if (e.detail && typeof e.detail === 'object' && e.detail.persisted !== false) {
+                setSavedTheme(e.detail);
+            }
+        };
         window.addEventListener(BG_IMAGE_EVENT, onBgChange);
-        return () => window.removeEventListener(BG_IMAGE_EVENT, onBgChange);
+        window.addEventListener(THEME_UPDATED_EVENT, onThemeChange);
+        return () => {
+            window.removeEventListener(BG_IMAGE_EVENT, onBgChange);
+            window.removeEventListener(THEME_UPDATED_EVENT, onThemeChange);
+        };
     }, []);
 
     useEffect(() => {
@@ -109,13 +117,20 @@ export function useThemeManager(uid) {
             ? draftState.theme
             : savedTheme;
 
+    const hasUnsavedChanges =
+        (theme.primary || '').toLowerCase() !== (savedTheme.primary || '').toLowerCase() ||
+        (theme.bg || '').toLowerCase() !== (savedTheme.bg || '').toLowerCase() ||
+        (theme.text || '').toLowerCase() !== (savedTheme.text || '').toLowerCase() ||
+        (theme.bgFrost ?? DEFAULT_THEME.bgFrost) !== (savedTheme.bgFrost ?? DEFAULT_THEME.bgFrost) ||
+        (theme.widgetGap ?? DEFAULT_THEME.widgetGap) !== (savedTheme.widgetGap ?? DEFAULT_THEME.widgetGap);
+
     const previewColor = useCallback(
         (key, value) => {
             setDraftState((prev) => {
                 const current =
                     prev && prev.forSavedKey === savedKey ? prev.theme : savedTheme;
                 const next = { ...current, [key]: value };
-                applyThemeToDOM(next);
+                applyThemeToDOM(next, { persist: false });
                 return { forSavedKey: savedKey, theme: next };
             });
         },
@@ -129,7 +144,7 @@ export function useThemeManager(uid) {
                 const current =
                     prev && prev.forSavedKey === savedKey ? prev.theme : savedTheme;
                 const next = { ...current, bgFrost: clamped };
-                applyThemeToDOM(next);
+                applyThemeToDOM(next, { persist: false });
                 return { forSavedKey: savedKey, theme: next };
             });
         },
@@ -143,7 +158,7 @@ export function useThemeManager(uid) {
                 const current =
                     prev && prev.forSavedKey === savedKey ? prev.theme : savedTheme;
                 const next = { ...current, widgetGap: clamped };
-                applyThemeToDOM(next);
+                applyThemeToDOM(next, { persist: false });
                 return { forSavedKey: savedKey, theme: next };
             });
         },
@@ -160,7 +175,7 @@ export function useThemeManager(uid) {
                 writeSavedAutoPalette(palette);
                 setAutoPalette(palette);
                 const next = { ...theme, ...palette };
-                applyThemeToDOM(next);
+                applyThemeToDOM(next, { persist: false });
                 setDraftState({ forSavedKey: savedKey, theme: next });
                 return { ok: true, palette };
             } catch (err) {
@@ -181,7 +196,7 @@ export function useThemeManager(uid) {
             const preset = THEME_PRESETS[presetName];
             if (!preset) return { ok: false };
             const next = { ...theme, ...preset };
-            applyThemeToDOM(next);
+            applyThemeToDOM(next, { persist: false });
             setDraftState({ forSavedKey: savedKey, theme: next });
             return { ok: true };
         },
@@ -199,7 +214,7 @@ export function useThemeManager(uid) {
                 ...(typeof savedItem.bgFrost === 'number' ? { bgFrost: savedItem.bgFrost } : {}),
                 ...(typeof savedItem.widgetGap === 'number' ? { widgetGap: savedItem.widgetGap } : {}),
             };
-            applyThemeToDOM(next);
+            applyThemeToDOM(next, { persist: false });
             setDraftState({ forSavedKey: savedKey, theme: next });
         },
         [savedKey, theme]
@@ -282,7 +297,7 @@ export function useThemeManager(uid) {
                 writeSavedAutoPalette(palette);
                 setAutoPalette(palette);
                 const next = { ...theme, ...palette };
-                applyThemeToDOM(next);
+                applyThemeToDOM(next, { persist: false });
                 setDraftState({ forSavedKey: savedKey, theme: next });
                 return { ok: true };
             } catch (err) {
@@ -306,6 +321,7 @@ export function useThemeManager(uid) {
         bgImage,
         autoPalette,
         savedThemes,
+        hasUnsavedChanges,
         previewColor,
         previewFrost,
         previewWidgetGap,

@@ -266,7 +266,7 @@ export function normalizeSubjectGroups(rawGroups) {
  * Apply theme CSS variables directly to document.documentElement.
  * Computes neutral --glass-ink strictly from theme.bg luminance so text color never bleeds into surfaces.
  */
-export function applyThemeToDOM(theme) {
+export function applyThemeToDOM(theme, { persist = true } = {}) {
     if (typeof document === 'undefined' || !theme) return;
     const root = document.documentElement;
     if (theme.primary) root.style.setProperty('--color-primary', theme.primary);
@@ -296,13 +296,17 @@ export function applyThemeToDOM(theme) {
         bgFrost: cleanFrost,
         widgetGap: cleanGap,
     };
-    try {
-        localStorage.setItem(CACHED_THEME_STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-        // ignore storage errors
+    if (persist) {
+        try {
+            localStorage.setItem(CACHED_THEME_STORAGE_KEY, JSON.stringify(payload));
+        } catch {
+            // ignore storage errors
+        }
     }
     if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent(THEME_UPDATED_EVENT, { detail: payload }));
+        window.dispatchEvent(
+            new CustomEvent(THEME_UPDATED_EVENT, { detail: { ...payload, persisted: persist } })
+        );
     }
 }
 

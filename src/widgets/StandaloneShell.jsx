@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
+import { PillButton } from '@ui/Button';
 import BilluFooter from '@ui/BilluFooter';
 import { loginWithGoogle } from '@services/auth';
 
@@ -108,12 +108,14 @@ export default function StandaloneShell({
                         style={{
                             textDecoration: 'none',
                             color: 'var(--color-text-muted)',
-                            fontSize: '0.82rem',
+                            fontSize: '0.78rem',
                             fontWeight: 700,
-                            padding: '6px 12px',
-                            borderRadius: 'var(--rad-pill)',
-                            background: 'var(--color-glass-bg)',
-                            border: '1px solid var(--color-glass-border)',
+                            height: '30px',
+                            padding: '0 13px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            borderRadius: 'var(--rad-control, 12px)',
+                            background: 'color-mix(in srgb, var(--glass-ink) 9%, transparent)',
                             backdropFilter: 'var(--blur-glass)',
                         }}
                     >
@@ -140,42 +142,28 @@ export default function StandaloneShell({
                     {headerExtra}
 
                     {isGuest ? (
-                        <Button
-                            size="small"
+                        <PillButton
+                            variant="tint"
+                            size="sm"
                             onClick={handleSignIn}
                             disabled={isSigningIn}
-                            sx={{
-                                textTransform: 'none',
-                                borderRadius: 'var(--rad-pill)',
-                                px: 1.75,
-                                py: 0.6,
-                                fontSize: '0.78rem',
-                                fontWeight: 700,
-                                color: 'var(--color-text)',
-                                background: 'color-mix(in srgb, var(--color-primary) 20%, var(--color-glass-bg))',
-                                border: '1px solid color-mix(in srgb, var(--color-primary) 45%, transparent)',
-                                '&:hover': {
-                                    background: 'color-mix(in srgb, var(--color-primary) 30%, var(--color-glass-bg))',
-                                },
-                            }}
                         >
                             {isSigningIn
                                 ? 'Signing in...'
                                 : requiresAccount
                                   ? 'Guest · Sign in to sync'
                                   : 'Sign in'}
-                        </Button>
+                        </PillButton>
                     ) : (
                         <Box
                             sx={{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 1,
+                                height: '30px',
                                 px: 1.5,
-                                py: 0.6,
-                                borderRadius: 'var(--rad-pill)',
-                                background: 'var(--color-glass-bg)',
-                                border: '1px solid var(--color-glass-border)',
+                                borderRadius: 'var(--rad-control, 12px)',
+                                background: 'color-mix(in srgb, var(--glass-ink) 9%, transparent)',
                             }}
                         >
                             <Box

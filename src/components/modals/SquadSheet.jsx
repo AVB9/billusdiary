@@ -1,9 +1,10 @@
 // src/components/modals/SquadSheet.jsx
 import { useCallback, useContext, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { PillButton } from '@ui/Button';
+import GlassInput from '@ui/GlassInput';
 import SystemModal from '@modals/SystemModal';
 import { UserDataContext } from '@/hooks/userDataContext';
 import {
@@ -309,21 +310,15 @@ export default function SquadSheet({
                             )}
                         </Stack>
 
-                        <Button
-                            size="small"
+                        <PillButton
+                            variant="danger"
+                            size="sm"
                             disabled={busy}
                             onClick={handleLeave}
-                            sx={{
-                                alignSelf: 'flex-start',
-                                color: 'var(--color-text-muted)',
-                                fontSize: '0.76rem',
-                                fontWeight: 700,
-                                textTransform: 'none',
-                                borderRadius: 'var(--rad-pill)',
-                            }}
+                            sx={{ alignSelf: 'flex-start' }}
                         >
                             Leave Squad
-                        </Button>
+                        </PillButton>
                     </>
                 ) : (
                     <>
@@ -331,95 +326,40 @@ export default function SquadSheet({
                             {[
                                 { id: 'join', label: 'Join by Code' },
                                 { id: 'create', label: 'Create Squad' },
-                            ].map((item) => {
-                                const active = tab === item.id;
-                                return (
-                                    <Box
-                                        key={item.id}
-                                        component="button"
-                                        type="button"
-                                        onClick={() => {
-                                            setTab(item.id);
-                                            setStatusMsg('');
-                                        }}
-                                        sx={{
-                                            flex: 1,
-                                            border: 'none',
-                                            outline: 'none',
-                                            cursor: 'pointer',
-                                            py: 0.85,
-                                            borderRadius: '14px',
-                                            fontFamily: 'inherit',
-                                            fontSize: '0.8rem',
-                                            fontWeight: 700,
-                                            background: active
-                                                ? 'var(--color-primary)'
-                                                : 'color-mix(in srgb, var(--color-text) 8%, transparent)',
-                                            color: active
-                                                ? 'var(--color-bg)'
-                                                : 'var(--color-text-muted)',
-                                        }}
-                                    >
-                                        {item.label}
-                                    </Box>
-                                );
-                            })}
+                            ].map((item) => (
+                                <PillButton
+                                    key={item.id}
+                                    variant={tab === item.id ? 'tint' : 'neutral'}
+                                    size="md"
+                                    fullWidth
+                                    onClick={() => {
+                                        setTab(item.id);
+                                        setStatusMsg('');
+                                    }}
+                                >
+                                    {item.label}
+                                </PillButton>
+                            ))}
                         </Box>
 
                         {tab === 'join' ? (
-                            <input
-                                type="search"
-                                autoComplete="off"
-                                autoCorrect="off"
-                                spellCheck={false}
+                            <GlassInput
+                                name="billu-squad-code"
                                 enterKeyHint="go"
-                                data-lpignore="true"
-                                data-1p-ignore="true"
-                                data-form-type="other"
                                 placeholder="Enter 6-character code (e.g. K7M9XP)"
                                 value={codeInput}
                                 onChange={(e) => setCodeInput(normalizeSquadCode(e.target.value))}
                                 maxLength={6}
-                                style={{
-                                    width: '100%',
-                                    padding: '12px 14px',
-                                    borderRadius: 'var(--rad-md)',
-                                    border: '1px solid var(--color-glass-border)',
-                                    background:
-                                        'color-mix(in srgb, var(--color-bg) 55%, transparent)',
-                                    color: 'var(--color-text)',
-                                    fontSize: '1rem',
-                                    fontWeight: 800,
-                                    letterSpacing: '0.16em',
-                                    textAlign: 'center',
-                                    outline: 'none',
-                                }}
+                                style={{ letterSpacing: '0.16em' }}
                             />
                         ) : (
-                            <input
-                                type="search"
-                                autoComplete="off"
-                                autoCorrect="off"
-                                spellCheck={false}
-                                enterKeyHint="done"
-                                data-lpignore="true"
-                                data-1p-ignore="true"
-                                data-form-type="other"
+                            <GlassInput
+                                name="billu-squad-name"
                                 placeholder="Squad name (e.g. Late Night Crew)"
                                 value={nameInput}
                                 onChange={(e) => setNameInput(e.target.value)}
                                 maxLength={32}
-                                style={{
-                                    width: '100%',
-                                    padding: '12px 14px',
-                                    borderRadius: 'var(--rad-md)',
-                                    border: '1px solid var(--color-glass-border)',
-                                    background:
-                                        'color-mix(in srgb, var(--color-bg) 55%, transparent)',
-                                    color: 'var(--color-text)',
-                                    fontSize: '0.92rem',
-                                    outline: 'none',
-                                }}
+                                style={{ textAlign: 'left' }}
                             />
                         )}
                     </>

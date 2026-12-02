@@ -15,13 +15,13 @@ import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 const WIDGET_KEY = 'booknook';
 const DEFAULT_DATA = { books: [], activeBookId: null };
 
-// Tactile linear page pill: single tap advances +1 page cleanly (zero keyboard on Home)
-function PagePill({ currentPage = 0, totalPages = 0, compact = false, onAdvance }) {
+// Canonical borderless PillButton for +1 page linear advancement (matches exact PillButton radius & sizing)
+function PagePill({ currentPage = 0, totalPages = 0, showTotal = true, compact = false, onAdvance }) {
     const isFinished = totalPages > 0 && currentPage >= totalPages;
     return (
-        <Box
-            component="button"
-            type="button"
+        <PillButton
+            variant="tint"
+            size="sm"
             aria-label={`Page ${currentPage}${totalPages ? ` of ${totalPages}` : ''}. Tap to add 1 page.`}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
@@ -30,45 +30,25 @@ function PagePill({ currentPage = 0, totalPages = 0, compact = false, onAdvance 
                 onAdvance();
             }}
             sx={{
-                border: '1px solid color-mix(in srgb, var(--color-primary) 34%, transparent)',
-                outline: 'none',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 0.45,
                 height: compact ? '26px' : '30px',
-                px: compact ? 1.15 : 1.4,
-                borderRadius: 'var(--rad-pill)',
-                background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
-                color: 'var(--color-primary)',
-                fontFamily: 'inherit',
-                fontSize: compact ? '0.73rem' : '0.8rem',
-                fontWeight: 800,
+                px: compact ? '11px' : '13px',
+                borderRadius: 'var(--rad-control, 12px)',
+                fontSize: compact ? '0.72rem' : '0.76rem',
                 fontVariantNumeric: 'tabular-nums',
+                gap: '4px',
                 flexShrink: 0,
-                WebkitTapHighlightColor: 'transparent',
-                transition: 'transform 0.12s ease, background 0.16s ease',
-                '&:active': { transform: 'scale(0.95)' },
             }}
         >
             <span>
                 p. {currentPage}
-                {!compact && totalPages > 0 ? `/${totalPages}` : ''}
+                {showTotal && totalPages > 0 ? `/${totalPages}` : ''}
             </span>
             {!isFinished && (
-                <Box
-                    component="span"
-                    sx={{
-                        fontSize: compact ? '0.66rem' : '0.7rem',
-                        opacity: 0.72,
-                        fontWeight: 800,
-                    }}
-                >
+                <Box component="span" sx={{ fontSize: '0.65rem', opacity: 0.72, fontWeight: 800 }}>
                     +1
                 </Box>
             )}
-        </Box>
+        </PillButton>
     );
 }
 
@@ -197,7 +177,7 @@ function BooknookBody({
         );
     }
 
-    // 1. MINI (narrow 1-row — book title + author + tappable page pill + vertical flick)
+    // 1. MINI (narrow 1-row — top-left Booknook eyebrow + book title + author + borderless page pill + vertical flick)
     if (isSingleRow && isNarrow) {
         return (
             <Box
@@ -212,71 +192,75 @@ function BooknookBody({
                     width: '100%',
                     height: '100%',
                     display: 'flex',
-                    alignItems: 'center',
+                    flexDirection: 'column',
                     justifyContent: 'space-between',
-                    gap: 0.5,
+                    gap: 0.25,
                     px: 0.35,
+                    py: 0.15,
                     cursor: 'pointer',
                     userSelect: 'none',
                     touchAction: canFlick ? 'none' : 'auto',
                 }}
             >
-                <Box
-                    sx={{
-                        flex: 1,
-                        minWidth: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 0.35,
-                        textAlign: 'center',
-                    }}
-                >
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
                     <Typography
-                        noWrap
                         sx={{
-                            fontSize: '0.82rem',
+                            fontSize: '0.6rem',
                             fontWeight: 800,
-                            color: 'var(--color-text)',
-                            lineHeight: 1.15,
-                            maxWidth: '100%',
+                            letterSpacing: '0.09em',
+                            textTransform: 'uppercase',
+                            color: 'var(--color-primary)',
+                            lineHeight: 1,
                         }}
                     >
-                        {activeBook.title}
+                        Booknook
                     </Typography>
+                </Box>
 
-                    {activeBook.author && (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, minWidth: 0 }}>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography
                             noWrap
                             sx={{
-                                fontSize: '0.66rem',
-                                fontWeight: 600,
-                                color: 'var(--color-text-muted)',
-                                lineHeight: 1.1,
-                                maxWidth: '100%',
+                                fontSize: '0.8rem',
+                                fontWeight: 800,
+                                color: 'var(--color-text)',
+                                lineHeight: 1.15,
                             }}
                         >
-                            {activeBook.author}
+                            {activeBook.title}
                         </Typography>
-                    )}
-
-                    <Box sx={{ mt: 0.2 }}>
-                        <PagePill
-                            currentPage={activeBook.currentPage || 0}
-                            totalPages={activeBook.totalPages}
-                            compact
-                            onAdvance={() => onAdvanceBookPage(activeBook.id)}
-                        />
+                        {activeBook.author && (
+                            <Typography
+                                noWrap
+                                sx={{
+                                    fontSize: '0.64rem',
+                                    fontWeight: 600,
+                                    color: 'var(--color-text-muted)',
+                                    lineHeight: 1.1,
+                                }}
+                            >
+                                {activeBook.author}
+                            </Typography>
+                        )}
                     </Box>
+                    <VerticalReadingDots count={readingBooks.length} activeIdx={activeIdx} />
                 </Box>
 
-                <VerticalReadingDots count={readingBooks.length} activeIdx={activeIdx} />
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                    <PagePill
+                        currentPage={activeBook.currentPage || 0}
+                        totalPages={activeBook.totalPages}
+                        showTotal={width === 0 || width >= 165}
+                        compact
+                        onAdvance={() => onAdvanceBookPage(activeBook.id)}
+                    />
+                </Box>
             </Box>
         );
     }
 
-    // 2. STRIP (wide 1-row — book name + author on left, tappable page pill + vertical flick dots on right)
+    // 2. STRIP (wide 1-row — top-left Booknook + book name + author on left, borderless page pill + vertical flick dots on right)
     if (isSingleRow) {
         return (
             <Box
@@ -300,11 +284,23 @@ function BooknookBody({
                     touchAction: canFlick ? 'none' : 'auto',
                 }}
             >
-                <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.2 }}>
+                    <Typography
+                        sx={{
+                            fontSize: '0.62rem',
+                            fontWeight: 800,
+                            letterSpacing: '0.09em',
+                            textTransform: 'uppercase',
+                            color: 'var(--color-primary)',
+                            lineHeight: 1,
+                        }}
+                    >
+                        Booknook
+                    </Typography>
                     <Typography
                         noWrap
                         sx={{
-                            fontSize: '0.96rem',
+                            fontSize: '0.94rem',
                             fontWeight: 800,
                             color: 'var(--color-text)',
                             lineHeight: 1.15,
@@ -315,7 +311,7 @@ function BooknookBody({
                     {activeBook.author && (
                         <Typography
                             noWrap
-                            sx={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--color-text-muted)' }}
+                            sx={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--color-text-muted)' }}
                         >
                             {activeBook.author}
                         </Typography>
@@ -334,7 +330,7 @@ function BooknookBody({
         );
     }
 
-    // 3. BAR & TALL (narrow multi-row — active book + author + tappable page pill + vertical flick)
+    // 3. BAR & TALL (narrow multi-row — top-left Booknook + active book + author + borderless page pill + vertical flick)
     if (isNarrow) {
         const isTall = height >= 260;
         const nextShelfBook = otherReadingBooks[0] || wantBooks[0] || null;
@@ -371,7 +367,7 @@ function BooknookBody({
                             color: 'var(--color-primary)',
                         }}
                     >
-                        Reading
+                        Booknook
                     </Typography>
                     <VerticalReadingDots count={readingBooks.length} activeIdx={activeIdx} />
                 </Box>
@@ -504,7 +500,7 @@ function BooknookBody({
                         color: 'var(--color-primary)',
                     }}
                 >
-                    Reading
+                    Booknook
                 </Typography>
 
                 <Box sx={{ my: 'auto', py: 0.75, minWidth: 0 }}>
@@ -694,9 +690,12 @@ export default function BooknookWidget() {
     const [editTotalPages, setEditTotalPages] = useState('');
 
     const [toast, setToast] = useState('');
+    const pendingWriteUntilRef = useRef(0);
 
     useEffect(() => {
         const unsub = subscribeToWidgetDoc(uid, WIDGET_KEY, DEFAULT_DATA, (next) => {
+            // Ignore stale in-flight Firestore/local echoes right after a local write (prevents switch bounce)
+            if (Date.now() < pendingWriteUntilRef.current) return;
             if (next && Array.isArray(next.books)) {
                 setData({
                     books: next.books,
@@ -713,10 +712,19 @@ export default function BooknookWidget() {
     }, []);
 
     const persist = useCallback(
-        async (nextData) => {
-            setData(nextData);
+        async (nextDataOrUpdater) => {
+            pendingWriteUntilRef.current = Date.now() + 1800;
+            let resolved;
+            setData((prev) => {
+                resolved =
+                    typeof nextDataOrUpdater === 'function'
+                        ? nextDataOrUpdater(prev)
+                        : nextDataOrUpdater;
+                return resolved;
+            });
+            if (!resolved) return;
             try {
-                await saveWidgetDoc(uid, WIDGET_KEY, nextData);
+                await saveWidgetDoc(uid, WIDGET_KEY, resolved);
             } catch {
                 showToast('Saved locally');
             }
@@ -737,28 +745,34 @@ export default function BooknookWidget() {
             if (typeof navigator !== 'undefined' && navigator.vibrate) {
                 navigator.vibrate(8);
             }
-            const nextBooks = data.books.map((b) => {
-                if (b.id !== bookId) return b;
-                const maxPages = b.totalPages || 9999;
-                const nextPage = Math.min(maxPages, (b.currentPage || 0) + 1);
-                return { ...b, currentPage: nextPage };
-            });
-            persist({ ...data, books: nextBooks });
+            persist((prev) => ({
+                ...prev,
+                books: prev.books.map((b) => {
+                    if (b.id !== bookId) return b;
+                    const maxPages = b.totalPages || 9999;
+                    const nextPage = Math.min(maxPages, (b.currentPage || 0) + 1);
+                    return { ...b, currentPage: nextPage };
+                }),
+            }));
         },
-        [data, persist]
+        [persist]
     );
 
     const handleCycleReadingBook = useCallback(
         (dir) => {
-            if (readingBooks.length <= 1) return;
-            const idx = readingBooks.findIndex((b) => b.id === activeBook?.id);
-            const nextIdx = ((idx === -1 ? 0 : idx) + dir + readingBooks.length) % readingBooks.length;
             if (typeof navigator !== 'undefined' && navigator.vibrate) {
                 navigator.vibrate(8);
             }
-            persist({ ...data, activeBookId: readingBooks[nextIdx].id });
+            persist((prev) => {
+                const currentReading = prev.books.filter((b) => b.status === 'reading');
+                if (currentReading.length <= 1) return prev;
+                const idx = currentReading.findIndex((b) => b.id === prev.activeBookId);
+                const baseIdx = idx === -1 ? 0 : idx;
+                const nextIdx = (baseIdx + dir + currentReading.length) % currentReading.length;
+                return { ...prev, activeBookId: currentReading[nextIdx].id };
+            });
         },
-        [readingBooks, activeBook, data, persist]
+        [persist]
     );
 
     const handleCloseModal = () => {

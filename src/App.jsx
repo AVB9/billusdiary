@@ -12,6 +12,14 @@ import { UserDataContext } from '@/hooks/userDataContext';
 import { TAB_REGISTRY } from '@tabs/TabRegistry';
 
 const WordleStandalone = lazy(() => import('@widgets/wordle/Wordle'));
+const TriviaStandalone = lazy(() => import('@widgets/trivia/Trivia'));
+const FocusStandalone = lazy(() => import('@widgets/focus/Focus'));
+const GoalStandalone = lazy(() => import('@widgets/horizon/Goal'));
+const TodoStandalone = lazy(() => import('@widgets/todays-masti/TodoStandalone'));
+const ScratchpadStandalone = lazy(() => import('@widgets/scratchpad/Scratchpad'));
+const HabitsStandalone = lazy(() => import('@widgets/habits/Habits'));
+const BooknookStandalone = lazy(() => import('@widgets/booknook/Booknook'));
+const MeoartistStandalone = lazy(() => import('@widgets/meoartist/Meoartist'));
 const BillusBlog = lazy(() => import('@/blog/BillusBlog'));
 const BillusBlogPost = lazy(() => import('@/blog/BillusBlogPost'));
 const DevelopersPage = lazy(() => import('@/developers/DevelopersPage'));
@@ -195,6 +203,15 @@ export default function App() {
                         }
                     />
                     <Route path="/wordle" element={<WordleStandalone user={activeUser} />} />
+                    <Route path="/trivia" element={<TriviaStandalone user={activeUser} />} />
+                    <Route path="/focus" element={<FocusStandalone user={activeUser} />} />
+                    <Route path="/goal" element={<GoalStandalone user={activeUser} />} />
+                    <Route path="/goals" element={<GoalStandalone user={activeUser} />} />
+                    <Route path="/todo" element={<TodoStandalone user={activeUser} />} />
+                    <Route path="/scratchpad" element={<ScratchpadStandalone user={activeUser} />} />
+                    <Route path="/habits" element={<HabitsStandalone user={activeUser} />} />
+                    <Route path="/booknook" element={<BooknookStandalone user={activeUser} />} />
+                    <Route path="/meoartist" element={<MeoartistStandalone user={activeUser} />} />
                     <Route path="/billusblog" element={<BillusBlog />} />
                     <Route path="/billusblog/:slug" element={<BillusBlogPost />} />
                     <Route path="/developers" element={<DevelopersPage />} />

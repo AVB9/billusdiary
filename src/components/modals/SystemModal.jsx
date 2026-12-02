@@ -1,5 +1,5 @@
 // src/components/modals/SystemModal.jsx
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
 import Divider from '@mui/material/Divider';
@@ -44,6 +44,30 @@ export default function SystemModal({
     const onConfirmRef = useRef(onConfirm);
     const scrollRef = useRef(null);
     const touchStartYRef = useRef(0);
+    const [viewportMetrics, setViewportMetrics] = useState({ keyboardOffset: 0, availHeight: 0 });
+
+    // Lift mobile bottom sheet cleanly above virtual keyboard (keeps interactive-widget=overlays-content wallpaper locked)
+    useEffect(() => {
+        if (!isOpen || !isMobile || typeof window === 'undefined' || !window.visualViewport) {
+            return undefined;
+        }
+        const vv = window.visualViewport;
+        const syncViewport = () => {
+            const offset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+            setViewportMetrics({
+                keyboardOffset: offset > 40 ? offset : 0,
+                availHeight: Math.round(vv.height),
+            });
+        };
+        syncViewport();
+        vv.addEventListener('resize', syncViewport);
+        vv.addEventListener('scroll', syncViewport);
+        return () => {
+            vv.removeEventListener('resize', syncViewport);
+            vv.removeEventListener('scroll', syncViewport);
+            setViewportMetrics({ keyboardOffset: 0, availHeight: 0 });
+        };
+    }, [isOpen, isMobile]);
 
     useEffect(() => {
         onCloseRef.current = onClose;
@@ -123,15 +147,24 @@ export default function SystemModal({
         }
     };
 
+    const mobileSheetMaxH =
+        viewportMetrics.keyboardOffset > 0 && viewportMetrics.availHeight > 0
+            ? `${Math.max(240, viewportMetrics.availHeight - 16)}px`
+            : '88dvh';
+
     const content = (
         <Box
             sx={{
-                p: isMobile ? '10px 20px calc(20px + env(safe-area-inset-bottom, 12px))' : 3,
+                p: isMobile
+                    ? viewportMetrics.keyboardOffset > 0
+                        ? '10px 20px 14px'
+                        : '10px 20px calc(20px + env(safe-area-inset-bottom, 12px))'
+                    : 3,
                 display: 'flex',
                 flexDirection: 'column',
                 width: '100%',
                 maxWidth: '100%',
-                maxHeight: isMobile ? '88dvh' : '82vh',
+                maxHeight: isMobile ? mobileSheetMaxH : '82vh',
                 boxSizing: 'border-box',
                 overflow: 'hidden',
             }}
@@ -261,8 +294,10 @@ export default function SystemModal({
                             borderRadius: '26px 26px 0 0',
                             boxShadow: '0 -10px 40px rgba(0, 0, 0, 0.55)',
                             backgroundImage: 'none',
-                            maxHeight: '88dvh',
+                            bottom: `${viewportMetrics.keyboardOffset}px`,
+                            maxHeight: mobileSheetMaxH,
                             overflow: 'hidden',
+                            transition: 'bottom 180ms cubic-bezier(0.22, 1, 0.36, 1), max-height 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                         },
                     },
                 }}

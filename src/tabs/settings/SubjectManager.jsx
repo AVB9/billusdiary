@@ -11,6 +11,7 @@ import Pill from '@ui/Pill';
 import PillTray from '@ui/PillTray';
 import { SettingsListSkeleton } from '@ui/Skeleton';
 import { PillButton, SecondaryButton } from '@ui/Button';
+import ColorPickerSheet from '@ui/ColorPickerSheet';
 import { useToast } from '@ui/Toast';
 import SystemModal from '@modals/SystemModal';
 import { DEFAULT_FOLDER_ID, SUBJECT_COLOR_PALETTE } from '@services/userdb';
@@ -86,22 +87,16 @@ const styles = {
         width: '32px',
         height: '32px',
         borderRadius: 'var(--rad-circle)',
-        border: '2px solid var(--color-glass-border)',
+        border: '2px solid var(--color-glass-white)',
         position: 'relative',
         overflow: 'hidden',
         flexShrink: 0,
         boxShadow: 'var(--shadow-sm)',
-    },
-    hiddenColorInput: {
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        opacity: 0,
         cursor: 'pointer',
-        border: 'none',
-        padding: 0,
-        margin: 0,
+        p: 0,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
     },
 };
 
@@ -122,6 +117,7 @@ export default function SubjectManager({ uid }) {
     const [folderModal, setFolderModal] = useState(null);
     // Subject Sheet: { mode: 'add' | 'edit', folderId, targetFolderId, subjectId?, name, color, confirmDelete? }
     const [subjectModal, setSubjectModal] = useState(null);
+    const [colorPickerOpen, setColorPickerOpen] = useState(false);
 
     const openCreateFolder = () => {
         setFolderModal({ mode: 'create', name: '', confirmDelete: false });
@@ -476,24 +472,31 @@ export default function SubjectManager({ uid }) {
                             })}
 
                             <Box
+                                component="button"
+                                type="button"
+                                aria-label="Open custom color picker"
+                                title="Custom color"
+                                onClick={() => setColorPickerOpen(true)}
                                 sx={{
                                     ...styles.colorSwatchWrap,
                                     backgroundColor: subjectModal?.color || SUBJECT_COLOR_PALETTE[0],
                                 }}
-                                title="Custom color"
                             >
-                                <input
-                                    type="color"
-                                    aria-label="Custom subject color"
-                                    value={subjectModal?.color || SUBJECT_COLOR_PALETTE[0]}
-                                    onChange={(e) =>
-                                        setSubjectModal((prev) => ({
-                                            ...prev,
-                                            color: e.target.value,
-                                        }))
-                                    }
-                                    style={styles.hiddenColorInput}
-                                />
+                                <svg
+                                    width="13"
+                                    height="13"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="#ffffff"
+                                    strokeWidth="2.6"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                    style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.55))' }}
+                                >
+                                    <line x1="12" y1="5" x2="12" y2="19" />
+                                    <line x1="5" y1="12" x2="19" y2="12" />
+                                </svg>
                             </Box>
                         </Box>
                     </Box>
@@ -522,6 +525,16 @@ export default function SubjectManager({ uid }) {
                     )}
                 </Stack>
             </SystemModal>
+
+            <ColorPickerSheet
+                isOpen={colorPickerOpen}
+                onClose={() => setColorPickerOpen(false)}
+                title="Subject Color"
+                value={subjectModal?.color || SUBJECT_COLOR_PALETTE[0]}
+                onChange={(hex) =>
+                    setSubjectModal((prev) => (prev ? { ...prev, color: hex } : prev))
+                }
+            />
         </Box>
     );
 }

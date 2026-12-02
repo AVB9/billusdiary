@@ -8,8 +8,7 @@ import { useWidgetSize } from '@widgets/useWidgetSize';
 import { PillButton } from '@ui/Button';
 import SystemModal from '@modals/SystemModal';
 import { UserDataContext } from '@/hooks/userDataContext';
-import { useUserProfile } from '@/hooks/useUserProfile';
-import { applyThemeToDOM } from '@services/userdb';
+import { applyThemeToDOM, DEFAULT_THEME, getCachedTheme } from '@services/userdb';
 import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 
 const WIDGET_KEY = 'meoartist';
@@ -252,12 +251,14 @@ function MeoartistBody({
 
 export default function MeoartistWidget() {
     const { uid } = useContext(UserDataContext);
-    const { profile, updateTheme } = useUserProfile(uid);
-    const [palette, setPalette] = useState(() => ({
-        bg: profile?.theme?.bg || '#14171c',
-        primary: profile?.theme?.primary || '#e5a96b',
-        text: profile?.theme?.text || '#f2efe9',
-    }));
+    const [palette, setPalette] = useState(() => {
+        const local = getCachedTheme() || DEFAULT_THEME;
+        return {
+            bg: local.bg || '#14171c',
+            primary: local.primary || '#e5a96b',
+            text: local.text || '#f2efe9',
+        };
+    });
     const [saved, setSaved] = useState([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [toast, setToast] = useState('');
@@ -304,20 +305,17 @@ export default function MeoartistWidget() {
         }
     };
 
-    const handleApplyTheme = async (targetPalette = palette) => {
+    const handleApplyTheme = (targetPalette = palette) => {
+        const current = getCachedTheme() || DEFAULT_THEME;
         const nextTheme = {
-            ...(profile?.theme || {}),
+            ...current,
             bg: targetPalette.bg,
             primary: targetPalette.primary,
             text: targetPalette.text,
         };
-        applyThemeToDOM(nextTheme);
-        try {
-            await updateTheme(nextTheme);
-            showToast('Theme applied');
-        } catch {
-            showToast('Applied locally');
-        }
+        // Strictly device-specific theme application
+        applyThemeToDOM(nextTheme, { persist: true });
+        showToast('Theme applied on this device');
     };
 
     const handleSavePalette = () => {

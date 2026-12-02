@@ -1,68 +1,44 @@
 // src/widgets/scratchpad/ScratchpadWidget.jsx
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import WidgetBase from '@widgets/WidgetBase';
 import { PillButton } from '@ui/Button';
-import { UserDataContext } from '@/hooks/userDataContext';
-import { saveWidgetDoc, subscribeToWidgetDoc } from '@services/widgetdb';
 import { NO_AUTOFILL_TEXTAREA_PROPS } from '@/utils/inputProps';
 
-const WIDGET_KEY = 'scratchpad';
-const DEFAULT_DATA = { text: '' };
+const LOCAL_STORAGE_KEY = 'billu_scratchpad_local_v1';
+
+function readLocalScratchpad() {
+    if (typeof window === 'undefined') return '';
+    try {
+        return localStorage.getItem(LOCAL_STORAGE_KEY) || '';
+    } catch {
+        return '';
+    }
+}
+
+function writeLocalScratchpad(value) {
+    if (typeof window === 'undefined') return;
+    try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, value);
+    } catch {
+        // ignore quota errors
+    }
+}
 
 export default function ScratchpadWidget() {
-    const { uid } = useContext(UserDataContext);
-    const [text, setText] = useState('');
-    const [saveState, setSaveState] = useState('idle'); // idle | saving | saved
+    const [text, setText] = useState(() => readLocalScratchpad());
     const [toast, setToast] = useState('');
-    const debounceRef = useRef(null);
-    const isTypingRef = useRef(false);
-
-    useEffect(() => {
-        const unsub = subscribeToWidgetDoc(uid, WIDGET_KEY, DEFAULT_DATA, (next) => {
-            if (!isTypingRef.current && typeof next?.text === 'string') {
-                setText(next.text);
-            }
-        });
-        return () => unsub?.();
-    }, [uid]);
-
-    useEffect(
-        () => () => {
-            if (debounceRef.current) clearTimeout(debounceRef.current);
-        },
-        []
-    );
 
     const showToast = useCallback((msg) => {
         setToast(msg);
         setTimeout(() => setToast(''), 1600);
     }, []);
 
-    const persistText = useCallback(
-        (nextText) => {
-            setSaveState('saving');
-            if (debounceRef.current) clearTimeout(debounceRef.current);
-            debounceRef.current = setTimeout(async () => {
-                try {
-                    await saveWidgetDoc(uid, WIDGET_KEY, { text: nextText });
-                    setSaveState('saved');
-                } catch {
-                    setSaveState('idle');
-                } finally {
-                    isTypingRef.current = false;
-                }
-            }, 1000);
-        },
-        [uid]
-    );
-
     const handleChange = (e) => {
         const val = e.target.value;
-        isTypingRef.current = true;
         setText(val);
-        persistText(val);
+        writeLocalScratchpad(val);
     };
 
     const hasContent = text.length > 0;
@@ -81,9 +57,8 @@ export default function ScratchpadWidget() {
     const handleClear = (e) => {
         e.stopPropagation();
         if (!hasContent) return;
-        isTypingRef.current = true;
         setText('');
-        persistText('');
+        writeLocalScratchpad('');
         showToast('Cleared');
     };
 
@@ -134,32 +109,18 @@ export default function ScratchpadWidget() {
                         </Typography>
                     )}
 
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                        {saveState === 'saving' && (
-                            <Box
-                                aria-label="Saving"
-                                sx={{
-                                    width: 6,
-                                    height: 6,
-                                    borderRadius: '50%',
-                                    background: 'var(--color-primary)',
-                                    opacity: 0.85,
-                                }}
-                            />
-                        )}
-                        <PillButton
-                            variant="tint"
-                            size="sm"
-                            disabled={!hasContent}
-                            onClick={handleCopy}
-                            aria-label="Copy scratchpad"
-                        >
-                            Copy
-                        </PillButton>
-                    </Box>
+                    <PillButton
+                        variant="tint"
+                        size="sm"
+                        disabled={!hasContent}
+                        onClick={handleCopy}
+                        aria-label="Copy scratchpad"
+                    >
+                        Copy
+                    </PillButton>
                 </Box>
 
-                {/* BORDERLESS WRITING SURFACE */}
+                {/* BORDERLESS WRITING SURFACE (strictly device-local, zero Firebase overwrites) */}
                 <Box
                     component="textarea"
                     {...NO_AUTOFILL_TEXTAREA_PROPS}
