@@ -137,9 +137,8 @@
     border: 1px solid var(--color-glass-border);
     border-top: 1px solid var(--color-glass-white); 
     
-    /* THE FIX: Isolate the layer so the blur does not bleed outwards */
+    /* Avoid promoting every panel with will-change: backdrop-filter (prevents mobile GPU texture drop-outs) */
     transform: translateZ(0);
-    will-change: transform, backdrop-filter;
     
     transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), 
                 background 0.2s ease,

@@ -9,6 +9,10 @@ import './designsys.css';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ToastProvider } from '@ui/Toast';
+import { initGlassSupport } from '@/utils/glassSupport';
+
+// Run synchronous 3-layer glass capability detection before first paint
+initGlassSupport();
 
 const billuTheme = createTheme({
     palette: {

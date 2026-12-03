@@ -23,6 +23,11 @@ import { DEFAULT_THEME } from '@services/userdb';
 import { THEME_PRESETS, useThemeManager } from '@/hooks/useThemeManager';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { sanitizeName } from '@/utils/sanitize';
+import {
+    detectGlassCapability,
+    isGlassFallbackActive,
+    setManualSolidCards,
+} from '@/utils/glassSupport';
 import SubjectManager from '@tabs/settings/SubjectManager';
 import AccountControlSheet from '@tabs/settings/AccountControlSheet';
 
@@ -194,6 +199,8 @@ export default function SettingsTab({ uid, isActive = true }) {
     const [editingThemeId, setEditingThemeId] = useState(null);
     const [editingThemeName, setEditingThemeName] = useState('');
     const [colorPickerTarget, setColorPickerTarget] = useState(null);
+    const [solidCards, setSolidCards] = useState(() => isGlassFallbackActive());
+    const glassAutoUnsupported = !detectGlassCapability().supported;
 
     const displayNameValue = nameDraft !== null ? nameDraft : savedDisplayName;
     const cleanedDraft = sanitizeName(displayNameValue);
@@ -921,6 +928,25 @@ export default function SettingsTab({ uid, isActive = true }) {
                                             opacity: 0.25,
                                             backgroundColor: 'var(--glass-ink)',
                                         },
+                                    }}
+                                />
+                            </Box>
+
+                            <Divider sx={styles.rowDivider} />
+
+                            {/* PER-DEVICE SOLID CARDS FALLBACK (for devices where glass blur fails or lags) */}
+                            <Box sx={styles.row}>
+                                <Toggle
+                                    label="Solid Cards"
+                                    description={
+                                        glassAutoUnsupported
+                                            ? 'Auto-enabled on this device for compatibility'
+                                            : 'Use solid cards instead of glass blur on this device'
+                                    }
+                                    checked={solidCards}
+                                    onChange={(next) => {
+                                        const applied = setManualSolidCards(next);
+                                        setSolidCards(applied);
                                     }}
                                 />
                             </Box>

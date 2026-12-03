@@ -355,6 +355,62 @@ button:not(:disabled):active {
 }
 
 /* =================================================================
+   GLASS PANEL AUTOMATIC & MANUAL FALLBACK (No color-mix / No backdrop-filter / Weak GPU)
+   ================================================================= */
+:root[data-glass="fallback"] {
+    --color-surface: var(--color-surface-fallback, #16161a);
+    --color-glass-bg: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.95));
+    --color-glass-tint: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.95));
+    --color-glass-border: var(--color-glass-fallback-border, rgba(255, 255, 255, 0.12));
+    --color-glass-white: var(--color-glass-fallback-highlight, rgba(255, 255, 255, 0.18));
+    --blur-glass: none;
+    --blur-heavy: none;
+    --shielded-blur-nav: none;
+    --shielded-blur-panel: none;
+}
+
+:root[data-glass="fallback"] .glass-panel,
+:root[data-glass="fallback"] .bottom-pill-nav {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+@supports not (color: color-mix(in srgb, #000 50%, #fff)) {
+    :root {
+        --color-surface: var(--color-surface-fallback, #16161a);
+        --color-text-muted: rgba(255, 255, 255, 0.62);
+        --color-glass-bg: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.95));
+        --color-glass-tint: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.95));
+        --color-glass-border: var(--color-glass-fallback-border, rgba(255, 255, 255, 0.12));
+        --color-glass-white: var(--color-glass-fallback-highlight, rgba(255, 255, 255, 0.18));
+        --surface-recessed: rgba(16, 16, 20, 0.92);
+        --surface-elevated: rgba(28, 28, 34, 0.96);
+    }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root {
+        --color-glass-bg: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.95));
+        --color-glass-tint: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.95));
+        --blur-glass: none;
+        --blur-heavy: none;
+        --shielded-blur-nav: none;
+        --shielded-blur-panel: none;
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    :root {
+        --color-glass-bg: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.96));
+        --color-glass-tint: var(--color-glass-fallback-bg, rgba(22, 22, 26, 0.96));
+        --blur-glass: none;
+        --blur-heavy: none;
+        --shielded-blur-nav: none;
+        --shielded-blur-panel: none;
+    }
+}
+
+/* =================================================================
    REDUCED MOTION ACCESSIBILITY GUARD (Modern Web Guidance 1.0)
    ================================================================= */
 @media (prefers-reduced-motion: reduce) {

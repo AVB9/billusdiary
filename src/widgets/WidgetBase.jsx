@@ -54,6 +54,7 @@ export default function WidgetBase({
                 p: noPadding ? 0 : 1.25,
                 background: 'var(--color-glass-bg)',
                 backdropFilter: 'var(--blur-glass)',
+                WebkitBackdropFilter: 'var(--blur-glass)',
                 borderRadius: 'var(--rad-outer, 20px)',
                 border: '1px solid var(--color-glass-border)',
                 position: 'relative',

@@ -266,13 +266,52 @@ export function normalizeSubjectGroups(rawGroups) {
  * Apply theme CSS variables directly to document.documentElement.
  * Computes neutral --glass-ink strictly from theme.bg luminance so text color never bleeds into surfaces.
  */
+function mixHexChannels(hex, isLight) {
+    const clean = typeof hex === 'string' ? hex.trim().replace('#', '') : '';
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+        return isLight
+            ? {
+                  surface: '#f2f2f5',
+                  glassBg: 'rgba(242, 242, 245, 0.94)',
+                  border: 'rgba(0, 0, 0, 0.12)',
+                  highlight: 'rgba(0, 0, 0, 0.18)',
+              }
+            : {
+                  surface: '#16161a',
+                  glassBg: 'rgba(22, 22, 26, 0.94)',
+                  border: 'rgba(255, 255, 255, 0.12)',
+                  highlight: 'rgba(255, 255, 255, 0.18)',
+              };
+    }
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const target = isLight ? 0 : 255;
+    // Blend 9% toward contrasting ink for a crisp elevated solid card surface (zero color-mix() needed)
+    const sr = Math.round(r * 0.91 + target * 0.09);
+    const sg = Math.round(g * 0.91 + target * 0.09);
+    const sb = Math.round(b * 0.91 + target * 0.09);
+    return {
+        surface: `rgb(${sr}, ${sg}, ${sb})`,
+        glassBg: `rgba(${sr}, ${sg}, ${sb}, 0.95)`,
+        border: isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.12)',
+        highlight: isLight ? 'rgba(0, 0, 0, 0.18)' : 'rgba(255, 255, 255, 0.18)',
+    };
+}
+
 export function applyThemeToDOM(theme, { persist = true } = {}) {
     if (typeof document === 'undefined' || !theme) return;
     const root = document.documentElement;
     if (theme.primary) root.style.setProperty('--color-primary', theme.primary);
     if (theme.bg) {
+        const light = isLightHexColor(theme.bg);
+        const fb = mixHexChannels(theme.bg, light);
         root.style.setProperty('--color-bg', theme.bg);
-        root.style.setProperty('--glass-ink', isLightHexColor(theme.bg) ? '#000000' : '#ffffff');
+        root.style.setProperty('--glass-ink', light ? '#000000' : '#ffffff');
+        root.style.setProperty('--color-surface-fallback', fb.surface);
+        root.style.setProperty('--color-glass-fallback-bg', fb.glassBg);
+        root.style.setProperty('--color-glass-fallback-border', fb.border);
+        root.style.setProperty('--color-glass-fallback-highlight', fb.highlight);
         const metaTheme = document.querySelector('meta[name="theme-color"]');
         if (metaTheme) metaTheme.setAttribute('content', theme.bg);
     }
