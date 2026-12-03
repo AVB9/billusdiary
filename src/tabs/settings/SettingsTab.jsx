@@ -708,10 +708,19 @@ export default function SettingsTab({ uid, isActive = true }) {
                             <Divider sx={styles.rowDivider} />
 
                             <Box
+                                role="button"
+                                tabIndex={0}
+                                aria-label="Change accent color"
                                 sx={{ ...styles.row, cursor: 'pointer' }}
                                 onClick={() =>
                                     setColorPickerTarget({ key: 'primary', label: 'Accent Color' })
                                 }
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setColorPickerTarget({ key: 'primary', label: 'Accent Color' });
+                                    }
+                                }}
                             >
                                 <Typography sx={styles.rowLabel}>Accent Color</Typography>
                                 <Box
@@ -725,10 +734,19 @@ export default function SettingsTab({ uid, isActive = true }) {
                             <Divider sx={styles.rowDivider} />
 
                             <Box
+                                role="button"
+                                tabIndex={0}
+                                aria-label="Change background color"
                                 sx={{ ...styles.row, cursor: 'pointer' }}
                                 onClick={() =>
                                     setColorPickerTarget({ key: 'bg', label: 'Background Color' })
                                 }
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setColorPickerTarget({ key: 'bg', label: 'Background Color' });
+                                    }
+                                }}
                             >
                                 <Typography sx={styles.rowLabel}>Background</Typography>
                                 <Box sx={{ ...styles.colorSwatchWrap, backgroundColor: theme.bg }} />
@@ -737,10 +755,19 @@ export default function SettingsTab({ uid, isActive = true }) {
                             <Divider sx={styles.rowDivider} />
 
                             <Box
+                                role="button"
+                                tabIndex={0}
+                                aria-label="Change text color"
                                 sx={{ ...styles.row, cursor: 'pointer' }}
                                 onClick={() =>
                                     setColorPickerTarget({ key: 'text', label: 'Text Color' })
                                 }
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setColorPickerTarget({ key: 'text', label: 'Text Color' });
+                                    }
+                                }}
                             >
                                 <Typography sx={styles.rowLabel}>Text Color</Typography>
                                 <Box

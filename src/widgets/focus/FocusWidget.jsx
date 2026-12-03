@@ -657,6 +657,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
 
     // Body lock, Wake Lock, Escape key, and fullscreen state sync
     useEffect(() => {
+        let cancelled = false;
         const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
 
@@ -664,6 +665,10 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
             navigator.wakeLock
                 .request('screen')
                 .then((sentinel) => {
+                    if (cancelled) {
+                        sentinel.release().catch(() => {});
+                        return;
+                    }
                     wakeLockRef.current = sentinel;
                 })
                 .catch(() => {});
@@ -684,6 +689,7 @@ function FocusOverlay({ initialMode = 'clock', onCommitSeconds, onExit }) {
         document.addEventListener('visibilitychange', onVisibility);
 
         return () => {
+            cancelled = true;
             flushSession();
             document.body.style.overflow = prevOverflow;
             document.removeEventListener('fullscreenchange', onFullscreenChange);

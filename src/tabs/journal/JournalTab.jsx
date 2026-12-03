@@ -1,5 +1,5 @@
 // src/tabs/journal/JournalTab.jsx
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
@@ -84,21 +84,24 @@ export default function JournalTab({ uid = null, isActive = true }) {
     const activeContent = useLocalBuffer ? localTyping.content : entry.content;
     const activeMoods = entry.moods || [];
 
-    const resizeTextarea = (el) => {
-        if (!el) return;
-        const scrollPos = window.scrollY;
-        el.style.height = '0px';
-        const minH = isDesktop ? 180 : 150;
-        el.style.height = `${Math.max(minH, el.scrollHeight)}px`;
-        if (window.scrollY !== scrollPos) {
-            window.scrollTo(0, scrollPos);
-        }
-    };
+    const resizeTextarea = useCallback(
+        (el) => {
+            if (!el) return;
+            const scrollPos = window.scrollY;
+            el.style.height = '0px';
+            const minH = isDesktop ? 180 : 150;
+            el.style.height = `${Math.max(minH, el.scrollHeight)}px`;
+            if (window.scrollY !== scrollPos) {
+                window.scrollTo(0, scrollPos);
+            }
+        },
+        [isDesktop]
+    );
 
-    // Auto-grow free-flowing textarea cleanly whenever content or date changes
+    // Auto-grow free-flowing textarea cleanly whenever content, date, or viewport changes
     useEffect(() => {
         resizeTextarea(textareaRef.current);
-    });
+    }, [activeContent, dateKey, loading, resizeTextarea]);
 
     // Detect actual mobile soft-keyboard visibility (works on both Android resizes-content & iOS visualViewport)
     useEffect(() => {
@@ -123,7 +126,7 @@ export default function JournalTab({ uid = null, isActive = true }) {
         };
     }, [isActive, isDesktop]);
 
-    const flushPendingSync = () => {
+    const flushPendingSync = useCallback(() => {
         clearTimeout(syncTimerRef.current);
         const pending = pendingSyncRef.current;
         if (!pending) return;
@@ -134,7 +137,7 @@ export default function JournalTab({ uid = null, isActive = true }) {
         ).then((res) => {
             if (!res.ok) showToast(res.error, 'error');
         });
-    };
+    }, [showToast]);
 
     const scheduleRealtimeSync = (nextDateKey, nextContent, nextMoods) => {
         pendingSyncRef.current = {
@@ -229,7 +232,7 @@ export default function JournalTab({ uid = null, isActive = true }) {
 
         window.addEventListener('popstate', handlePopState);
         return () => window.removeEventListener('popstate', handlePopState);
-    });
+    }, [isActive, isFocused, isNotToday, flushPendingSync]);
 
     const changeDate = (nextDate) => {
         flushPendingSync();

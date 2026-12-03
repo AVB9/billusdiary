@@ -17,9 +17,9 @@ service cloud.firestore {
 
     // Universal Multiplayer Squads (Wordle, Trivia)
     match /rooms/{code} {
-      // Signed-in members can read their squad; signed-in users can look up open squads by code
+      // Signed-in members can read their squad; allow null resource lookup so missing codes return not-found cleanly
       allow read: if request.auth != null
-        && (request.auth.uid in resource.data.memberUids || resource.data.isOpen == true);
+        && (resource == null || request.auth.uid in resource.data.memberUids || resource.data.isOpen == true);
 
       // Creating a squad: strict schema & creator must be owner + initial member
       allow create: if request.auth != null
@@ -70,7 +70,7 @@ service cloud.firestore {
     // Real-time Multiplayer Trivia Rooms
     match /trivia_rooms/{code} {
       allow read: if request.auth != null
-        && (request.auth.uid in resource.data.memberUids || resource.data.status == 'lobby');
+        && (resource == null || request.auth.uid in resource.data.memberUids || resource.data.status == 'lobby');
 
       allow create: if request.auth != null
         && request.resource.data.code == code
@@ -80,7 +80,10 @@ service cloud.firestore {
 
       allow update: if request.auth != null
         && request.resource.data.code == resource.data.code
-        && request.resource.data.hostUid == resource.data.hostUid
+        && (
+          request.resource.data.hostUid == resource.data.hostUid
+          || request.auth.uid == resource.data.hostUid
+        )
         && (
           request.auth.uid in resource.data.memberUids
           || (resource.data.status == 'lobby' && request.auth.uid in request.resource.data.memberUids)

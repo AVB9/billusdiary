@@ -691,16 +691,19 @@ export default function BooknookWidget() {
 
     const [toast, setToast] = useState('');
     const pendingWriteUntilRef = useRef(0);
+    const dataRef = useRef(DEFAULT_DATA);
 
     useEffect(() => {
         const unsub = subscribeToWidgetDoc(uid, WIDGET_KEY, DEFAULT_DATA, (next) => {
             // Ignore stale in-flight Firestore/local echoes right after a local write (prevents switch bounce)
             if (Date.now() < pendingWriteUntilRef.current) return;
             if (next && Array.isArray(next.books)) {
-                setData({
+                const hydrated = {
                     books: next.books,
                     activeBookId: next.activeBookId ?? null,
-                });
+                };
+                dataRef.current = hydrated;
+                setData(hydrated);
             }
         });
         return () => unsub?.();
@@ -714,15 +717,13 @@ export default function BooknookWidget() {
     const persist = useCallback(
         async (nextDataOrUpdater) => {
             pendingWriteUntilRef.current = Date.now() + 1800;
-            let resolved;
-            setData((prev) => {
-                resolved =
-                    typeof nextDataOrUpdater === 'function'
-                        ? nextDataOrUpdater(prev)
-                        : nextDataOrUpdater;
-                return resolved;
-            });
+            const resolved =
+                typeof nextDataOrUpdater === 'function'
+                    ? nextDataOrUpdater(dataRef.current)
+                    : nextDataOrUpdater;
             if (!resolved) return;
+            dataRef.current = resolved;
+            setData(resolved);
             try {
                 await saveWidgetDoc(uid, WIDGET_KEY, resolved);
             } catch {

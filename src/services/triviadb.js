@@ -118,10 +118,19 @@ export async function leaveTriviaRoom(uid, code) {
     if (!uid || !code) return;
     const roomRef = doc(db, 'trivia_rooms', code);
     try {
-        await updateDoc(roomRef, {
-            memberUids: arrayRemove(uid),
-            [`players.${uid}`]: deleteField(),
-            updatedAt: serverTimestamp(),
+        await runTransaction(db, async (tx) => {
+            const snap = await tx.get(roomRef);
+            if (!snap.exists()) return;
+            const data = snap.data();
+            const remaining = (data.memberUids || []).filter((id) => id !== uid);
+            const nextHost =
+                data.hostUid === uid ? (remaining[0] || data.hostUid) : data.hostUid;
+            tx.update(roomRef, {
+                memberUids: arrayRemove(uid),
+                [`players.${uid}`]: deleteField(),
+                hostUid: nextHost,
+                updatedAt: serverTimestamp(),
+            });
         });
     } catch {
         // ignore if room already gone

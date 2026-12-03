@@ -23,6 +23,7 @@ const iOS =
     typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
 
 let nextModalSeq = 1;
+const openModalStack = [];
 
 export default function SystemModal({
     isOpen,
@@ -87,17 +88,24 @@ export default function SystemModal({
         };
     }, [isOpen]);
 
-    // Cmd/Ctrl + Enter confirms the open modal cleanly from anywhere inside it
+    // Cmd/Ctrl + Enter confirms ONLY the top-most stacked modal
     useEffect(() => {
         if (!isOpen) return undefined;
+        const stackToken = Symbol('modal');
+        openModalStack.push(stackToken);
         const handleKeyDown = (e) => {
+            if (openModalStack[openModalStack.length - 1] !== stackToken) return;
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && onConfirmRef.current) {
                 e.preventDefault();
                 onConfirmRef.current();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            const idx = openModalStack.lastIndexOf(stackToken);
+            if (idx !== -1) openModalStack.splice(idx, 1);
+        };
     }, [isOpen]);
 
     // System / browser Back button closes the open sheet or modal cleanly
@@ -284,6 +292,8 @@ export default function SystemModal({
                 slotProps={{
                     backdrop: { sx: mobileBackdropSx },
                     paper: {
+                        'aria-labelledby': title ? titleId : undefined,
+                        'aria-describedby': subtitle ? subtitleId : undefined,
                         sx: {
                             background: 'color-mix(in srgb, var(--color-surface) 96%, transparent)',
                             backdropFilter: 'var(--blur-heavy)',

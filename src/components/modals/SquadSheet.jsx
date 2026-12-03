@@ -36,23 +36,6 @@ export default function SquadSheet({
     const [busy, setBusy] = useState(false);
     const [statusMsg, setStatusMsg] = useState('');
 
-    useEffect(() => {
-        if (!isOpen || !activeCode) return undefined;
-        const unsubRoom = subscribeToSquad(activeCode, (room) => {
-            setSquad(room);
-        });
-        const unsubScores = subscribeToSquadScores(activeCode, dateKey, (list) => {
-            setScores(list);
-        });
-        return () => {
-            unsubRoom?.();
-            unsubScores?.();
-        };
-    }, [isOpen, activeCode, dateKey]);
-
-    const visibleSquad = activeCode ? squad : null;
-    const visibleScores = activeCode ? scores : [];
-
     const notifyChange = useCallback(
         (nextCode) => {
             setActiveCode(nextCode);
@@ -60,6 +43,36 @@ export default function SquadSheet({
         },
         [onSquadChange]
     );
+
+    useEffect(() => {
+        if (!isOpen || !activeCode || !uid) return undefined;
+        const handleReadError = () => {
+            notifyChange(null);
+            setSquad(null);
+            setScores([]);
+        };
+        const unsubRoom = subscribeToSquad(
+            activeCode,
+            (room) => {
+                if (!room) {
+                    handleReadError();
+                    return;
+                }
+                setSquad(room);
+            },
+            handleReadError
+        );
+        const unsubScores = subscribeToSquadScores(activeCode, dateKey, (list) => {
+            setScores(list);
+        });
+        return () => {
+            unsubRoom?.();
+            unsubScores?.();
+        };
+    }, [isOpen, activeCode, dateKey, uid, notifyChange]);
+
+    const visibleSquad = activeCode ? squad : null;
+    const visibleScores = activeCode ? scores : [];
 
     const handleCreate = async () => {
         if (!uid) {
@@ -349,6 +362,12 @@ export default function SquadSheet({
                                 placeholder="Enter 6-character code (e.g. K7M9XP)"
                                 value={codeInput}
                                 onChange={(e) => setCodeInput(normalizeSquadCode(e.target.value))}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !busy) {
+                                        e.preventDefault();
+                                        handleJoin();
+                                    }
+                                }}
                                 maxLength={6}
                                 style={{ letterSpacing: '0.16em' }}
                             />
@@ -358,6 +377,12 @@ export default function SquadSheet({
                                 placeholder="Squad name (e.g. Late Night Crew)"
                                 value={nameInput}
                                 onChange={(e) => setNameInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !busy) {
+                                        e.preventDefault();
+                                        handleCreate();
+                                    }
+                                }}
                                 maxLength={32}
                                 style={{ textAlign: 'left' }}
                             />

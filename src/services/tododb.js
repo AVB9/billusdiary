@@ -1,6 +1,6 @@
 // src/services/tododb.js
 import { db } from '@services/firebase';
-import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { generateId } from '@services/userdb';
 import { getDateKey, parseDateKey } from '@/utils/dates';
 import { sanitizeText } from '@/utils/sanitize';
@@ -217,33 +217,28 @@ export async function shiftTaskBetweenDates(
     const sourceRef = doc(db, 'users', uid, 'todos', sourceDateKey);
     const targetRef = doc(db, 'users', uid, 'todos', targetDateKey);
 
-    let existingTarget = [];
-    try {
-        const targetSnap = await getDoc(targetRef);
-        if (targetSnap.exists()) {
-            existingTarget = normalizeTasks(targetSnap.data().tasks);
-        }
-    } catch {
-        existingTarget = [];
-    }
-
-    const nextTargetTasks = [
-        shiftedTask,
-        ...existingTarget.filter((item) => item.id !== shiftedTask.id),
-    ];
-
-    const batch = writeBatch(db);
-    batch.set(
-        sourceRef,
-        { tasks: nextSourceTasks, updatedAt: serverTimestamp() },
-        { merge: true }
-    );
-    batch.set(
-        targetRef,
-        { tasks: nextTargetTasks, updatedAt: serverTimestamp() },
-        { merge: true }
-    );
-    await batch.commit();
+    // Atomic transaction guarantees an offline/failed read NEVER wipes existing future-day tasks
+    const nextTargetTasks = await runTransaction(db, async (tx) => {
+        const targetSnap = await tx.get(targetRef);
+        const existingTarget = targetSnap.exists()
+            ? normalizeTasks(targetSnap.data().tasks)
+            : [];
+        const mergedTarget = [
+            shiftedTask,
+            ...existingTarget.filter((item) => item.id !== shiftedTask.id),
+        ];
+        tx.set(
+            sourceRef,
+            { tasks: nextSourceTasks, updatedAt: serverTimestamp() },
+            { merge: true }
+        );
+        tx.set(
+            targetRef,
+            { tasks: mergedTarget, updatedAt: serverTimestamp() },
+            { merge: true }
+        );
+        return mergedTarget;
+    });
 
     return { sourceTasks: nextSourceTasks, targetTasks: nextTargetTasks };
 }

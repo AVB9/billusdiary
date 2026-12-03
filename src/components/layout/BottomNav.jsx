@@ -177,6 +177,8 @@ export default function BottomNav({ activeIndex, onTabChange, tabs = [] }) {
             id="bottomNav"
             role="tablist"
             aria-label="Primary navigation"
+            aria-hidden={!effectiveVisible}
+            inert={!effectiveVisible || undefined}
             onTouchStart={handleNavTouchStart}
             onTouchEnd={handleNavTouchEnd}
         >

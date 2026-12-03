@@ -322,11 +322,13 @@ export default function HabitsWidget() {
     const [editName, setEditName] = useState('');
     const [toast, setToast] = useState('');
     const pendingWriteUntilRef = useRef(0);
+    const habitsRef = useRef([]);
 
     useEffect(() => {
         const unsub = subscribeToWidgetDoc(uid, WIDGET_KEY, DEFAULT_DATA, (next) => {
             if (Date.now() < pendingWriteUntilRef.current) return;
             if (Array.isArray(next?.habits)) {
+                habitsRef.current = next.habits;
                 setHabits(next.habits);
             }
         });
@@ -341,15 +343,13 @@ export default function HabitsWidget() {
     const persist = useCallback(
         async (nextHabitsOrUpdater) => {
             pendingWriteUntilRef.current = Date.now() + 1800;
-            let resolved;
-            setHabits((prev) => {
-                resolved =
-                    typeof nextHabitsOrUpdater === 'function'
-                        ? nextHabitsOrUpdater(prev)
-                        : nextHabitsOrUpdater;
-                return resolved;
-            });
+            const resolved =
+                typeof nextHabitsOrUpdater === 'function'
+                    ? nextHabitsOrUpdater(habitsRef.current)
+                    : nextHabitsOrUpdater;
             if (!resolved) return;
+            habitsRef.current = resolved;
+            setHabits(resolved);
             try {
                 await saveWidgetDoc(uid, WIDGET_KEY, { habits: resolved });
             } catch {

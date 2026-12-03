@@ -266,8 +266,8 @@ export function useThemeManager(uid) {
             try {
                 await saveWidgetDoc(uid, SAVED_THEMES_WIDGET_KEY, { themes: nextList });
                 return { ok: true };
-            } catch {
-                return { ok: true };
+            } catch (err) {
+                return { ok: false, error: err?.message || 'Could not rename theme.' };
             }
         },
         [savedThemes, uid]

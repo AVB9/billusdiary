@@ -18,6 +18,7 @@ export default function InlineTaskEditor({
     const [draft, setDraft] = useState(task.text || '');
     const textareaRef = useRef(null);
     const finalizedRef = useRef(false);
+    const blurTimerRef = useRef(null);
 
     const resize = (el) => {
         if (!el) return;
@@ -26,11 +27,25 @@ export default function InlineTaskEditor({
     };
 
     const commitEdit = () => {
+        if (blurTimerRef.current) {
+            clearTimeout(blurTimerRef.current);
+            blurTimerRef.current = null;
+        }
         if (finalizedRef.current) return;
         finalizedRef.current = true;
         const cleaned = sanitizeText(draft, 240);
         onCommit?.(cleaned || task.text);
     };
+
+    useEffect(
+        () => () => {
+            if (blurTimerRef.current) {
+                clearTimeout(blurTimerRef.current);
+                blurTimerRef.current = null;
+            }
+        },
+        []
+    );
 
     useEffect(() => {
         if (draftRef) draftRef.current = draft;
@@ -89,12 +104,18 @@ export default function InlineTaskEditor({
                         commitEdit();
                     } else if (e.key === 'Escape') {
                         e.preventDefault();
+                        if (blurTimerRef.current) {
+                            clearTimeout(blurTimerRef.current);
+                            blurTimerRef.current = null;
+                        }
                         finalizedRef.current = true;
                         onCommit?.(task.text);
                     }
                 }}
                 onBlur={() => {
-                    setTimeout(() => {
+                    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+                    blurTimerRef.current = setTimeout(() => {
+                        blurTimerRef.current = null;
                         commitEdit();
                     }, 90);
                 }}

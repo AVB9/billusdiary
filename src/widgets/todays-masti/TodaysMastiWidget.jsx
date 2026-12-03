@@ -1,5 +1,5 @@
 // src/widgets/todays-masti/TodaysMastiWidget.jsx
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -10,6 +10,10 @@ import { getNextStatus, saveTodosForDate, subscribeToTodos } from '@services/tod
 import { getTodayKey } from '@/utils/dates';
 
 function navigateToTodo() {
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+        window.location.assign('/?tab=todo');
+        return;
+    }
     window.dispatchEvent(
         new CustomEvent('BILLU_NAVIGATE_TAB', { detail: { tabId: 'todo' } })
     );
@@ -634,10 +638,13 @@ export default function TodaysMastiWidget() {
     const { uid } = useContext(UserDataContext);
     const todayKey = getTodayKey();
     const [tasks, setTasks] = useState([]);
+    const tasksRef = useRef([]);
 
     useEffect(() => {
         const unsub = subscribeToTodos(uid, todayKey, (nextTasks) => {
-            setTasks(Array.isArray(nextTasks) ? nextTasks : []);
+            const clean = Array.isArray(nextTasks) ? nextTasks : [];
+            tasksRef.current = clean;
+            setTasks(clean);
         });
         return () => unsub?.();
     }, [uid, todayKey]);
@@ -647,13 +654,12 @@ export default function TodaysMastiWidget() {
             if (typeof navigator !== 'undefined' && navigator.vibrate) {
                 navigator.vibrate(10);
             }
-            setTasks((prev) => {
-                const next = prev.map((t) =>
-                    t.id === taskId ? { ...t, status: getNextStatus(t.status) } : t
-                );
-                saveTodosForDate(uid, todayKey, next).catch(() => {});
-                return next;
-            });
+            const next = tasksRef.current.map((t) =>
+                t.id === taskId ? { ...t, status: getNextStatus(t.status) } : t
+            );
+            tasksRef.current = next;
+            setTasks(next);
+            saveTodosForDate(uid, todayKey, next).catch(() => {});
         },
         [uid, todayKey]
     );

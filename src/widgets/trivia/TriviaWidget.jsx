@@ -154,26 +154,39 @@ export default function TriviaWidget() {
     }, [uid]);
 
     const lastLiveIndexRef = useRef(-1);
+    const soloReqIdRef = useRef(0);
 
-    // Live room real-time subscription
+    // Live room real-time subscription (gated on authenticated uid + clears stale/unauthorized codes on error)
     useEffect(() => {
-        if (!roomCode) return undefined;
-        const unsub = subscribeToTriviaRoom(roomCode, (roomData) => {
-            if (!roomData) {
+        if (!roomCode || !uid) return undefined;
+        const unsub = subscribeToTriviaRoom(
+            roomCode,
+            (roomData) => {
+                if (!roomData) {
+                    setSavedLiveRoomCode(null);
+                    setRoomCode(null);
+                    setLiveRoom(null);
+                    lastLiveIndexRef.current = -1;
+                    return;
+                }
+                if (
+                    roomData.status === 'playing' &&
+                    roomData.currentIndex !== lastLiveIndexRef.current
+                ) {
+                    lastLiveIndexRef.current = roomData.currentIndex;
+                    setAnswerInput('');
+                }
+                setLiveRoom(roomData);
+            },
+            () => {
                 setSavedLiveRoomCode(null);
                 setRoomCode(null);
                 setLiveRoom(null);
                 lastLiveIndexRef.current = -1;
-                return;
             }
-            if (roomData.status === 'playing' && roomData.currentIndex !== lastLiveIndexRef.current) {
-                lastLiveIndexRef.current = roomData.currentIndex;
-                setAnswerInput('');
-            }
-            setLiveRoom(roomData);
-        });
+        );
         return () => unsub?.();
-    }, [roomCode]);
+    }, [roomCode, uid]);
 
     useEffect(
         () => () => {
@@ -237,6 +250,7 @@ export default function TriviaWidget() {
     // =========================================================================
     const startSoloRound = useCallback(async () => {
         if (soloTimerRef.current) clearTimeout(soloTimerRef.current);
+        const reqId = ++soloReqIdRef.current;
         setSoloPhase('loading');
         setSoloFeedback(null);
         setAnswerInput('');
@@ -244,6 +258,7 @@ export default function TriviaWidget() {
         setSoloScore(0);
 
         const round = await fetchTriviaRound(10, selectedCategory);
+        if (reqId !== soloReqIdRef.current) return;
         setSoloQuestions(round.questions);
         setSoloSource(round.source);
         setSoloPhase('playing');
@@ -717,6 +732,16 @@ export default function TriviaWidget() {
                                 >
                                     Q {activeQIndex + 1}/{activeQTotal} · {activeScore}
                                 </Typography>
+                                {isPlayingLive && (
+                                    <PillButton
+                                        variant="neutral"
+                                        size="sm"
+                                        onClick={handleLeaveLiveRoom}
+                                        sx={{ height: '24px', px: '9px', fontSize: '0.68rem' }}
+                                    >
+                                        Leave
+                                    </PillButton>
+                                )}
                             </Box>
                         </Box>
 

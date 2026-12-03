@@ -33,7 +33,7 @@ export default function EditableListRow({
     }, [isEditing]);
 
     const handleRowKeyDown = (e) => {
-        if (isEditing) return;
+        if (isEditing || e.target !== e.currentTarget) return;
 
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();

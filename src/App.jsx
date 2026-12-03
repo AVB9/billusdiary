@@ -1,6 +1,6 @@
 // src/App.jsx
 import React, { useContext, useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import BottomNav from '@layout/BottomNav';
 import DevPanel from '@layout/DevPanel';
 import AppPreloader from '@layout/AppPreloader';
@@ -69,7 +69,13 @@ export default function App() {
     const [isAuthLoading, setIsAuthLoading] = useState(true);
 
     const [navConfig] = useState(['journal', 'planner', 'home', 'todo', 'settings']);
-    const [defaultTabId] = useState('home');
+    const [defaultTabId] = useState(() => {
+        if (typeof window === 'undefined') return 'home';
+        const param = new URLSearchParams(window.location.search).get('tab');
+        return param && ['journal', 'planner', 'home', 'todo', 'settings'].includes(param)
+            ? param
+            : 'home';
+    });
 
     const activeTabs = navConfig.map((id) => TAB_REGISTRY[id]).filter(Boolean);
 
@@ -215,6 +221,7 @@ export default function App() {
                     <Route path="/billusblog" element={<BillusBlog />} />
                     <Route path="/billusblog/:slug" element={<BillusBlogPost />} />
                     <Route path="/developers" element={<DevelopersPage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
             </Suspense>
         </UserDataProvider>

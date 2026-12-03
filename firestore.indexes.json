@@ -7,13 +7,6 @@
         { "fieldPath": "completed", "order": "ASCENDING" },
         { "fieldPath": "dueAt", "order": "ASCENDING" }
       ]
-    },
-    {
-      "collectionGroup": "planner",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "startAt", "order": "ASCENDING" }
-      ]
     }
   ],
   "fieldOverrides": []

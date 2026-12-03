@@ -126,7 +126,9 @@ export default function WordleBoard({ guesses = [], currentGuess = '', targetWor
                     gridTemplateRows: 'repeat(4, 1fr)',
                     gridTemplateColumns: 'repeat(4, 1fr)',
                     gap: '5px',
+                    width: '100%',
                     height: '100%',
+                    maxWidth: '100%',
                     maxHeight: '100%',
                     aspectRatio: '1/1'
                 }}>
