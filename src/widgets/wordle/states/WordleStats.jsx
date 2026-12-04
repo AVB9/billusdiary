@@ -1,8 +1,9 @@
 // src/widgets/wordle/states/WordleStats.jsx
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import WordDatePicker from '../WordDatePicker';
+import { UserDataContext } from '@/hooks/userDataContext';
 import { getWordForDateStr, getSaveDataForDate, getGlobalWordleStats, getLocalYYYYMMDD, GAME_CONFIG } from '../usewordleengine';
 
 function StatBlock({ value, label }) {
@@ -19,11 +20,12 @@ function StatBlock({ value, label }) {
 }
 
 export default function WordleStats() {
+    const { uid } = useContext(UserDataContext);
     const [viewDateStr, setViewDateStr] = useState(getLocalYYYYMMDD());
 
     const realDataResolver = (dateLookupStr) => {
         const word = getWordForDateStr(dateLookupStr);
-        const saveData = getSaveDataForDate(dateLookupStr);
+        const saveData = getSaveDataForDate(dateLookupStr, uid);
 
         if (!saveData || saveData.gameStatus === 'playing') return { status: 'unplayed', word, guesses: 0 };
         
@@ -36,7 +38,7 @@ export default function WordleStats() {
     };
 
     const activeDayData = realDataResolver(viewDateStr);
-    const globalStats = getGlobalWordleStats(); 
+    const globalStats = getGlobalWordleStats(uid); 
 
     // THE FIX 2: Dynamically inject GAME_CONFIG.MAX_GUESSES into the text
     let dailyStatText = `- / ${GAME_CONFIG.MAX_GUESSES}`;

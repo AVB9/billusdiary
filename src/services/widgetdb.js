@@ -5,14 +5,14 @@ import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 const LOCAL_WIDGET_PREFIX = 'billu_widget_';
 const LOCAL_WIDGET_EVENT = 'BILLU_WIDGET_UPDATED';
 
-export function getLocalWidgetKey(widgetKey) {
-    return `${LOCAL_WIDGET_PREFIX}${widgetKey}`;
+export function getLocalWidgetKey(widgetKey, uid = null) {
+    return `${LOCAL_WIDGET_PREFIX}${uid || 'guest'}_${widgetKey}`;
 }
 
-export function readLocalWidgetDoc(widgetKey, fallback = null) {
+export function readLocalWidgetDoc(widgetKey, fallback = null, uid = null) {
     if (typeof window === 'undefined' || !widgetKey) return fallback;
     try {
-        const raw = localStorage.getItem(getLocalWidgetKey(widgetKey));
+        const raw = localStorage.getItem(getLocalWidgetKey(widgetKey, uid));
         if (!raw) return fallback;
         return JSON.parse(raw);
     } catch {
@@ -20,13 +20,14 @@ export function readLocalWidgetDoc(widgetKey, fallback = null) {
     }
 }
 
-export function writeLocalWidgetDoc(widgetKey, data) {
+export function writeLocalWidgetDoc(widgetKey, data, uid = null) {
     if (typeof window === 'undefined' || !widgetKey) return data;
+    const scope = uid || 'guest';
     try {
-        localStorage.setItem(getLocalWidgetKey(widgetKey), JSON.stringify(data));
+        localStorage.setItem(getLocalWidgetKey(widgetKey, scope), JSON.stringify(data));
         window.dispatchEvent(
             new CustomEvent(LOCAL_WIDGET_EVENT, {
-                detail: { widgetKey, data },
+                detail: { widgetKey, uid: scope, data },
             })
         );
     } catch (error) {
@@ -46,18 +47,19 @@ export function subscribeToWidgetDoc(uid, widgetKey, fallback, onData, onError) 
         return () => {};
     }
 
-    const cached = readLocalWidgetDoc(widgetKey, fallback);
+    const scope = uid || 'guest';
+    const cached = readLocalWidgetDoc(widgetKey, fallback, scope);
     onData?.(cached);
 
     if (!uid) {
         const handleLocalEvent = (event) => {
-            if (event.detail?.widgetKey === widgetKey) {
+            if (event.detail?.widgetKey === widgetKey && event.detail?.uid === scope) {
                 onData?.(event.detail.data ?? fallback);
             }
         };
         const handleStorage = (event) => {
-            if (event.key === getLocalWidgetKey(widgetKey)) {
-                onData?.(readLocalWidgetDoc(widgetKey, fallback));
+            if (event.key === getLocalWidgetKey(widgetKey, scope)) {
+                onData?.(readLocalWidgetDoc(widgetKey, fallback, scope));
             }
         };
         window.addEventListener(LOCAL_WIDGET_EVENT, handleLocalEvent);
@@ -74,10 +76,10 @@ export function subscribeToWidgetDoc(uid, widgetKey, fallback, onData, onError) 
         (snap) => {
             if (snap.exists()) {
                 const remote = snap.data();
-                writeLocalWidgetDoc(widgetKey, remote);
+                writeLocalWidgetDoc(widgetKey, remote, uid);
                 onData?.(remote);
             } else {
-                onData?.(cached);
+                onData?.(fallback);
             }
         },
         (error) => {
@@ -93,7 +95,7 @@ export function subscribeToWidgetDoc(uid, widgetKey, fallback, onData, onError) 
  */
 export async function saveWidgetDoc(uid, widgetKey, data) {
     if (!widgetKey) throw new Error('widgetKey is required.');
-    writeLocalWidgetDoc(widgetKey, data);
+    writeLocalWidgetDoc(widgetKey, data, uid);
 
     if (!uid) return data;
 

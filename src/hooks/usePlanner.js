@@ -1,5 +1,5 @@
 // src/hooks/usePlanner.js
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     DEFAULT_PLANNER_DATA,
     normalizePlannerData,
@@ -22,6 +22,8 @@ export function usePlanner(uid) {
     }));
 
     const [optimisticOverlay, setOptimisticOverlay] = useState(null);
+    const mutationSeqRef = useRef(0);
+    const dataRef = useRef(DEFAULT_PLANNER_DATA);
 
     useEffect(() => {
         let active = true;
@@ -56,8 +58,14 @@ export function usePlanner(uid) {
             : baseData;
     const loading = Boolean(uid) && storeState.key !== activeKey && !storeState.error;
 
-    const persistNext = async (nextData) => {
+    useEffect(() => {
+        dataRef.current = data;
+    }, [data]);
+
+    const persistNext = async (nextData, previousData) => {
+        const seq = ++mutationSeqRef.current;
         const normalized = normalizePlannerData(nextData);
+        dataRef.current = normalized;
         setOptimisticOverlay({ key: activeKey, data: normalized });
 
         try {
@@ -68,7 +76,10 @@ export function usePlanner(uid) {
             }
             return { ok: true, data: saved };
         } catch (err) {
-            setOptimisticOverlay(null);
+            if (mutationSeqRef.current === seq) {
+                dataRef.current = previousData;
+                setOptimisticOverlay(null);
+            }
             return { ok: false, error: err?.message || 'Failed to save planner' };
         }
     };
@@ -79,35 +90,44 @@ export function usePlanner(uid) {
             return { ok: false, error: 'Enter a target to save' };
         }
 
+        const current = dataRef.current;
         const nextTargets = {
-            ...data.targets,
+            ...current.targets,
             [dateKey]: {
                 subjectId: subjectId || null,
                 topic: cleaned,
             },
         };
 
-        return persistNext({
-            targets: nextTargets,
-            completed: data.completed,
-        });
+        return persistNext(
+            {
+                targets: nextTargets,
+                completed: current.completed,
+            },
+            current
+        );
     };
 
     const clearTarget = async (dateKey) => {
-        if (!data.targets[dateKey]) return { ok: true };
+        const current = dataRef.current;
+        if (!current.targets[dateKey]) return { ok: true };
 
-        const nextTargets = { ...data.targets };
+        const nextTargets = { ...current.targets };
         delete nextTargets[dateKey];
-        const nextCompleted = data.completed.filter((k) => k !== dateKey);
+        const nextCompleted = current.completed.filter((k) => k !== dateKey);
 
-        return persistNext({
-            targets: nextTargets,
-            completed: nextCompleted,
-        });
+        return persistNext(
+            {
+                targets: nextTargets,
+                completed: nextCompleted,
+            },
+            current
+        );
     };
 
     const toggleComplete = async (dateKey) => {
-        if (!data.targets[dateKey]) return { ok: false, error: 'No target scheduled' };
+        const current = dataRef.current;
+        if (!current.targets[dateKey]) return { ok: false, error: 'No target scheduled' };
 
         if (isFutureDateKey(dateKey)) {
             return {
@@ -117,15 +137,18 @@ export function usePlanner(uid) {
             };
         }
 
-        const alreadyDone = data.completed.includes(dateKey);
+        const alreadyDone = current.completed.includes(dateKey);
         const nextCompleted = alreadyDone
-            ? data.completed.filter((k) => k !== dateKey)
-            : [...data.completed, dateKey];
+            ? current.completed.filter((k) => k !== dateKey)
+            : [...current.completed, dateKey];
 
-        const res = await persistNext({
-            targets: data.targets,
-            completed: nextCompleted,
-        });
+        const res = await persistNext(
+            {
+                targets: current.targets,
+                completed: nextCompleted,
+            },
+            current
+        );
 
         if (!res.ok) return res;
         return { ok: true, completed: !alreadyDone };

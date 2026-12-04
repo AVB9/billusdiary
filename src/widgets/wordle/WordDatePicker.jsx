@@ -59,10 +59,28 @@ export default function WordDatePicker({ value, onChange, disableFuture, getWord
         onChange(currentValue.add(1, 'day').format('YYYY-MM-DD'));
     };
 
+    const pickerPaperSlot = {
+        className: 'glass-panel',
+        sx: {
+            mt: 1, backgroundImage: 'none', borderRadius: '16px', padding: '8px',
+            '& .MuiPickersCalendarHeader-root': { color: 'var(--color-text)', mt: 1 },
+            '& .MuiIconButton-root': { color: 'var(--color-primary)' },
+            '& .MuiDayCalendar-weekDayLabel': { color: 'var(--color-text-muted)', fontWeight: 'bold' },
+            '& .MuiPickersDay-root': { color: 'var(--color-text)', fontWeight: 'bold', '&:hover': { backgroundColor: 'var(--color-glass-white)' } },
+            '& .Mui-selected': { backgroundColor: 'var(--color-primary) !important', color: 'var(--color-bg)', fontWeight: 900 },
+            '& .MuiPickersDay-today': { border: '1px solid var(--color-primary)' },
+            '& .Mui-disabled': { color: 'var(--color-text-muted)', opacity: 0.4 },
+            '& .MuiPickersYear-yearButton': { color: 'var(--color-text)', '&:hover': { background: 'var(--color-glass-white)' } },
+            '& .MuiPickersYear-yearButton.Mui-selected': { background: 'var(--color-primary) !important', color: 'var(--color-bg)' },
+            '& .MuiPickersMonth-monthButton': { color: 'var(--color-text)', '&:hover': { background: 'var(--color-glass-white)' } },
+            '& .MuiPickersMonth-monthButton.Mui-selected': { background: 'var(--color-primary) !important', color: 'var(--color-bg)' }
+        }
+    };
+
     return (
         <div ref={setAnchorEl} style={{ position: 'relative', width: 'fit-content' }}>
             <style>
-                {`.glass-date-arrow { background: transparent; border: none; padding: 0 4px; margin: 0; color: var(--color-text-main, #FFFFFF); font-size: 1.6rem; cursor: pointer; transition: color 0.15s ease; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transform: translateY(-2px); } .glass-date-arrow:hover:not(:disabled) { color: var(--color-primary, #EF4444); } .glass-date-arrow:disabled { color: var(--color-text-muted, rgba(255,255,255,0.4)); cursor: default; }`}
+                {`.glass-date-arrow { background: transparent; border: none; padding: 0 4px; margin: 0; color: var(--color-text); font-size: 1.6rem; cursor: pointer; transition: color 0.15s ease; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transform: translateY(-2px); } .glass-date-arrow:hover:not(:disabled) { color: var(--color-primary); } .glass-date-arrow:disabled { color: var(--color-text-muted); opacity: 0.45; cursor: default; }`}
             </style>
             <GlassPanel style={{ display: 'flex', flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'space-between', borderRadius: '50px', padding: '2px 6px', boxSizing: 'border-box', minWidth: '110px' }}>
                 <button type="button" onClick={handlePrevDay} className="glass-date-arrow">‹</button>
@@ -84,23 +102,8 @@ export default function WordDatePicker({ value, onChange, disableFuture, getWord
                     slotProps={{
                         textField: { sx: { position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' } },
                         popper: { anchorEl, sx: { zIndex: 10000 } },
-                        desktopPaper: {
-                            className: 'glass-panel', 
-                            sx: {
-                                mt: 1, backgroundImage: 'none', borderRadius: '16px', padding: '8px',
-                                '& .MuiPickersCalendarHeader-root': { color: 'var(--color-text-main, #FFFFFF)', mt: 1 },
-                                '& .MuiIconButton-root': { color: 'var(--color-primary, #EF4444)' },
-                                '& .MuiDayCalendar-weekDayLabel': { color: 'var(--color-text-muted)', fontWeight: 'bold' },
-                                '& .MuiPickersDay-root': { color: 'var(--color-text-main, #FFFFFF)', fontWeight: 'bold', '&:hover': { backgroundColor: 'var(--color-glass-white, rgba(255,255,255,0.1))' } },
-                                '& .Mui-selected': { backgroundColor: 'var(--color-primary, #EF4444) !important', color: 'var(--color-text-on-primary, #000000)', fontWeight: 900 },
-                                '& .MuiPickersDay-today': { border: '1px solid var(--color-primary, #EF4444)' },
-                                '& .Mui-disabled': { color: 'var(--color-text-muted, rgba(255,255,255,0.2))' },
-                                '& .MuiPickersYear-yearButton': { color: 'var(--color-text-main, #FFFFFF)', '&:hover': { background: 'var(--color-glass-white, rgba(255,255,255,0.1))' } },
-                                '& .MuiPickersYear-yearButton.Mui-selected': { background: 'var(--color-primary, #EF4444) !important', color: 'black' },
-                                '& .MuiPickersMonth-monthButton': { color: 'var(--color-text-main, #FFFFFF)', '&:hover': { background: 'var(--color-glass-white, rgba(255,255,255,0.1))' } },
-                                '& .MuiPickersMonth-monthButton.Mui-selected': { background: 'var(--color-primary, #EF4444) !important', color: 'black' }
-                            }
-                        }
+                        desktopPaper: pickerPaperSlot,
+                        mobilePaper: pickerPaperSlot,
                     }}
                 />
             </LocalizationProvider>

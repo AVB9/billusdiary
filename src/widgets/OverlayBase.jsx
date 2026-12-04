@@ -41,11 +41,11 @@ export default function OverlayBase({ isOpen, title, onClose, children, footerAc
             >
                 {/* OVERLAY HEADER */}
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexShrink: 0 }}>
-                    <Typography sx={{ fontWeight: 800, letterSpacing: '1px', color: 'var(--color-text-main, #FFF)', textTransform: 'uppercase', fontSize: '0.85rem' }}>
+                    <Typography sx={{ fontWeight: 800, letterSpacing: '1px', color: 'var(--color-text)', textTransform: 'uppercase', fontSize: '0.85rem' }}>
                         {title}
                     </Typography>
                     
-                    <Box onClick={onClose} sx={{ cursor: 'pointer', display: 'flex', color: 'var(--color-text-muted)', transition: 'color 0.2s ease', '&:hover': { color: 'var(--color-text-main, #FFF)' } }}>
+                    <Box onClick={onClose} sx={{ cursor: 'pointer', display: 'flex', color: 'var(--color-text-muted)', transition: 'color 0.2s ease', '&:hover': { color: 'var(--color-text)' } }}>
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                             <circle cx="12" cy="12" r="11" />
                             <path d="M15 9L9 15M9 9L15 15" stroke="var(--color-bg, #000)" strokeWidth="2.5" strokeLinecap="round"/>

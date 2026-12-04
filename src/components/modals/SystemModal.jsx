@@ -110,20 +110,14 @@ export default function SystemModal({
 
     // System / browser Back button closes the open sheet or modal cleanly
     useEffect(() => {
-        if (!isOpen) {
-            if (historyGuardActiveRef.current) {
-                const closingId = modalIdRef.current;
-                historyGuardActiveRef.current = false;
-                if (window.history.state?.billuModalId === closingId) {
-                    window.history.back();
-                }
-            }
-            return undefined;
-        }
+        if (!isOpen) return undefined;
 
         const id = nextModalSeq++;
         modalIdRef.current = id;
-        window.history.pushState({ billuModalId: id }, '');
+        window.history.pushState(
+            { ...(window.history.state || {}), billuModalId: id },
+            ''
+        );
         historyGuardActiveRef.current = true;
 
         const handlePopState = () => {
@@ -137,7 +131,15 @@ export default function SystemModal({
         };
 
         window.addEventListener('popstate', handlePopState);
-        return () => window.removeEventListener('popstate', handlePopState);
+        return () => {
+            window.removeEventListener('popstate', handlePopState);
+            if (historyGuardActiveRef.current) {
+                historyGuardActiveRef.current = false;
+                if (window.history.state?.billuModalId === id) {
+                    window.history.back();
+                }
+            }
+        };
     }, [isOpen]);
 
     // Prevent SwipeableDrawer from hijacking vertical scroll inside the modal body

@@ -144,7 +144,7 @@ export default function WordleBoard({ guesses = [], currentGuess = '', targetWor
                             return (
                                 <Box key={`${rowIndex}-${colIndex}`} className={`${rowClass} ${animationClass}`} sx={{ 
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    borderRadius: '6px', color: 'var(--color-text)',
+                                    borderRadius: '6px', color: row.isEvaluatedRow ? '#ffffff' : 'var(--color-text)',
                                     border: '1px solid var(--color-glass-border)',
                                     opacity: (isActiveRow && colIndex === currentGuess.length) ? 0.5 : 1,
                                     animationDelay: `${colIndex * 150}ms`,
@@ -206,7 +206,7 @@ export default function WordleBoard({ guesses = [], currentGuess = '', targetWor
                                     <Typography sx={{ 
                                         fontWeight: 900, 
                                         fontSize: key === 'ENTER' || key === 'BACK' ? 'clamp(0.5rem, 2cqmin, 0.65rem)' : 'clamp(0.7rem, 3cqmin, 0.9rem)',
-                                        color: status === 'absent' ? 'var(--color-text-muted)' : 'var(--color-text)' 
+                                        color: status === 'unused' ? 'var(--color-text)' : status === 'absent' ? 'rgba(255, 255, 255, 0.7)' : '#ffffff'
                                     }}>
                                         {key === 'BACK' ? '⌫' : (showLoader ? '...' : key)}
                                     </Typography>

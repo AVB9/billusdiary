@@ -27,7 +27,9 @@ export default function SquadSheet({
     const { uid, profile } = useContext(UserDataContext);
     const displayName = profile?.displayName || profile?.name || 'Billu';
 
-    const [activeCode, setActiveCode] = useState(() => getSavedSquadCode(widgetType));
+    const scopeKey = `${uid || 'guest'}::${widgetType}`;
+    const [syncedScope, setSyncedScope] = useState(scopeKey);
+    const [activeCode, setActiveCode] = useState(() => getSavedSquadCode(widgetType, uid));
     const [squad, setSquad] = useState(null);
     const [scores, setScores] = useState([]);
     const [tab, setTab] = useState('join'); // 'join' | 'create'
@@ -35,6 +37,13 @@ export default function SquadSheet({
     const [nameInput, setNameInput] = useState('');
     const [busy, setBusy] = useState(false);
     const [statusMsg, setStatusMsg] = useState('');
+
+    if (syncedScope !== scopeKey) {
+        setSyncedScope(scopeKey);
+        setActiveCode(getSavedSquadCode(widgetType, uid));
+        setSquad(null);
+        setScores([]);
+    }
 
     const notifyChange = useCallback(
         (nextCode) => {
@@ -54,7 +63,7 @@ export default function SquadSheet({
         const unsubRoom = subscribeToSquad(
             activeCode,
             (room) => {
-                if (!room) {
+                if (!room || !Array.isArray(room.memberUids) || !room.memberUids.includes(uid)) {
                     handleReadError();
                     return;
                 }
@@ -62,9 +71,14 @@ export default function SquadSheet({
             },
             handleReadError
         );
-        const unsubScores = subscribeToSquadScores(activeCode, dateKey, (list) => {
-            setScores(list);
-        });
+        const unsubScores = subscribeToSquadScores(
+            activeCode,
+            dateKey,
+            (list) => {
+                setScores(list);
+            },
+            handleReadError
+        );
         return () => {
             unsubRoom?.();
             unsubScores?.();
@@ -312,10 +326,10 @@ export default function SquadSheet({
                                         >
                                             {widgetType === 'wordle'
                                                 ? entry.status === 'won'
-                                                    ? `${entry.attempts}/6`
+                                                    ? `${entry.attempts}/${entry.maxScore || 4}`
                                                     : entry.status === 'revealed'
                                                       ? 'Revealed'
-                                                      : 'X/6'
+                                                      : `X/${entry.maxScore || 4}`
                                                 : `${entry.score}/${entry.maxScore || 10}`}
                                         </Typography>
                                     </Box>

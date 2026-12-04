@@ -217,9 +217,16 @@ export async function shiftTaskBetweenDates(
     const sourceRef = doc(db, 'users', uid, 'todos', sourceDateKey);
     const targetRef = doc(db, 'users', uid, 'todos', targetDateKey);
 
-    // Atomic transaction guarantees an offline/failed read NEVER wipes existing future-day tasks
-    const nextTargetTasks = await runTransaction(db, async (tx) => {
+    // Atomic transaction reads BOTH source and target so concurrent edits on either day are never clobbered
+    const result = await runTransaction(db, async (tx) => {
+        const sourceSnap = await tx.get(sourceRef);
         const targetSnap = await tx.get(targetRef);
+
+        const existingSource = sourceSnap.exists()
+            ? normalizeTasks(sourceSnap.data().tasks)
+            : nextSourceTasks;
+        const mergedSource = existingSource.filter((item) => item.id !== shiftedTask.id);
+
         const existingTarget = targetSnap.exists()
             ? normalizeTasks(targetSnap.data().tasks)
             : [];
@@ -227,9 +234,10 @@ export async function shiftTaskBetweenDates(
             shiftedTask,
             ...existingTarget.filter((item) => item.id !== shiftedTask.id),
         ];
+
         tx.set(
             sourceRef,
-            { tasks: nextSourceTasks, updatedAt: serverTimestamp() },
+            { tasks: mergedSource, updatedAt: serverTimestamp() },
             { merge: true }
         );
         tx.set(
@@ -237,8 +245,8 @@ export async function shiftTaskBetweenDates(
             { tasks: mergedTarget, updatedAt: serverTimestamp() },
             { merge: true }
         );
-        return mergedTarget;
+        return { sourceTasks: mergedSource, targetTasks: mergedTarget };
     });
 
-    return { sourceTasks: nextSourceTasks, targetTasks: nextTargetTasks };
+    return result;
 }

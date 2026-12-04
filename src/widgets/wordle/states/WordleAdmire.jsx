@@ -45,7 +45,7 @@ export default function WordleAdmire({ guesses = [], targetWord = '', definition
                                     absent: 'var(--color-wordle-absent, #3a3a3c)'
                                 };
                                 const color = colors[status];
-                                cellSx = { ...cellSx, background: color, border: `1px solid ${color}` };
+                                cellSx = { ...cellSx, background: color, border: `1px solid ${color}`, color: '#ffffff' };
                             } else if (char !== ' ') {
                                 cellSx.border = '1px solid var(--color-text-muted)';
                             }

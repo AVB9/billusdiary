@@ -1,5 +1,5 @@
 // src/hooks/useSubjects.js
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
     DEFAULT_FOLDER_ID,
     DEFAULT_SUBJECT_GROUPS,
@@ -48,6 +48,11 @@ export function useSubjects(uidOverride) {
           ? localState.data
           : DEFAULT_SUBJECT_GROUPS;
 
+    const groupsRef = useRef(groups);
+    useEffect(() => {
+        groupsRef.current = groups;
+    }, [groups]);
+
     const loading = canUseContext
         ? context.subjectsLoading
         : Boolean(resolvedUid) && localState.uid !== resolvedUid && !localState.error;
@@ -81,10 +86,13 @@ export function useSubjects(uidOverride) {
     const persistGroups = useCallback(
         async (nextGroups) => {
             if (!resolvedUid) return { ok: false, error: 'Not signed in.' };
+            const prevGroups = groupsRef.current;
+            groupsRef.current = nextGroups;
             try {
                 const saved = await saveSubjects(resolvedUid, nextGroups);
                 return { ok: true, groups: saved };
             } catch (err) {
+                groupsRef.current = prevGroups;
                 return { ok: false, error: err?.message || 'Failed to save subjects.' };
             }
         },
@@ -93,10 +101,11 @@ export function useSubjects(uidOverride) {
 
     const createFolder = useCallback(
         async (rawName) => {
+            const current = groupsRef.current;
             const name = sanitizeName(rawName, 32);
             if (!name) return { ok: false, error: 'Folder name cannot be empty.' };
 
-            const duplicate = groups.some(
+            const duplicate = current.some(
                 (g) => g.name.toLowerCase() === name.toLowerCase()
             );
             if (duplicate) {
@@ -110,15 +119,16 @@ export function useSubjects(uidOverride) {
                 subjects: [],
             };
 
-            const res = await persistGroups([...groups, newFolder]);
+            const res = await persistGroups([...current, newFolder]);
             return res.ok ? { ok: true, folder: newFolder } : res;
         },
-        [groups, persistGroups]
+        [persistGroups]
     );
 
     const renameFolder = useCallback(
         async (folderId, rawName) => {
-            const target = groups.find((g) => g.id === folderId);
+            const current = groupsRef.current;
+            const target = current.find((g) => g.id === folderId);
             if (!target) return { ok: false, error: 'Folder not found.' };
             if (!target.isDeletable || target.id === DEFAULT_FOLDER_ID) {
                 return { ok: false, error: 'The General folder cannot be renamed.' };
@@ -127,46 +137,48 @@ export function useSubjects(uidOverride) {
             const name = sanitizeName(rawName, 32);
             if (!name) return { ok: false, error: 'Folder name cannot be empty.' };
 
-            const duplicate = groups.some(
+            const duplicate = current.some(
                 (g) => g.id !== folderId && g.name.toLowerCase() === name.toLowerCase()
             );
             if (duplicate) {
                 return { ok: false, error: 'A folder with this name already exists.' };
             }
 
-            const nextGroups = groups.map((g) =>
+            const nextGroups = current.map((g) =>
                 g.id === folderId ? { ...g, name } : g
             );
             return persistGroups(nextGroups);
         },
-        [groups, persistGroups]
+        [persistGroups]
     );
 
     const deleteFolder = useCallback(
         async (folderId) => {
-            const target = groups.find((g) => g.id === folderId);
+            const current = groupsRef.current;
+            const target = current.find((g) => g.id === folderId);
             if (!target) return { ok: false, error: 'Folder not found.' };
             if (!target.isDeletable || target.id === DEFAULT_FOLDER_ID) {
                 return { ok: false, error: 'The General folder cannot be deleted.' };
             }
 
-            const nextGroups = groups.filter((g) => g.id !== folderId);
+            const nextGroups = current.filter((g) => g.id !== folderId);
             return persistGroups(nextGroups);
         },
-        [groups, persistGroups]
+        [persistGroups]
     );
 
     const addSubject = useCallback(
         async (folderId, { name: rawName, color } = {}) => {
+            const current = groupsRef.current;
             const targetFolderId = folderId || DEFAULT_FOLDER_ID;
-            const targetFolder = groups.find((g) => g.id === targetFolderId);
+            const targetFolder = current.find((g) => g.id === targetFolderId);
             if (!targetFolder) return { ok: false, error: 'Target folder not found.' };
 
             const name = sanitizeName(rawName, 32);
             if (!name) return { ok: false, error: 'Subject name cannot be empty.' };
 
-            const duplicate = allSubjects.some(
-                (s) => s.name.toLowerCase() === name.toLowerCase()
+            const duplicate = current.some((g) =>
+                (g.subjects || []).some((s) => s.name.toLowerCase() === name.toLowerCase())
             );
             if (duplicate) {
                 return { ok: false, error: 'A subject with this name already exists.' };
@@ -178,7 +190,7 @@ export function useSubjects(uidOverride) {
                 color: color || SUBJECT_COLOR_PALETTE[0],
             };
 
-            const nextGroups = groups.map((g) =>
+            const nextGroups = current.map((g) =>
                 g.id === targetFolderId
                     ? { ...g, subjects: [...(g.subjects || []), newSubject] }
                     : g
@@ -187,12 +199,13 @@ export function useSubjects(uidOverride) {
             const res = await persistGroups(nextGroups);
             return res.ok ? { ok: true, subject: newSubject } : res;
         },
-        [allSubjects, groups, persistGroups]
+        [persistGroups]
     );
 
     const updateSubject = useCallback(
         async (folderId, subjectId, { name: rawName, color, targetFolderId } = {}) => {
-            const sourceFolder = groups.find((g) => g.id === folderId);
+            const current = groupsRef.current;
+            const sourceFolder = current.find((g) => g.id === folderId);
             if (!sourceFolder) return { ok: false, error: 'Folder not found.' };
 
             const existing = (sourceFolder.subjects || []).find((s) => s.id === subjectId);
@@ -201,8 +214,10 @@ export function useSubjects(uidOverride) {
             const name = rawName !== undefined ? sanitizeName(rawName, 32) : existing.name;
             if (!name) return { ok: false, error: 'Subject name cannot be empty.' };
 
-            const duplicate = allSubjects.some(
-                (s) => s.id !== subjectId && s.name.toLowerCase() === name.toLowerCase()
+            const duplicate = current.some((g) =>
+                (g.subjects || []).some(
+                    (s) => s.id !== subjectId && s.name.toLowerCase() === name.toLowerCase()
+                )
             );
             if (duplicate) {
                 return { ok: false, error: 'A subject with this name already exists.' };
@@ -216,7 +231,7 @@ export function useSubjects(uidOverride) {
 
             const destinationId = targetFolderId || folderId;
             if (destinationId === folderId) {
-                const nextGroups = groups.map((g) =>
+                const nextGroups = current.map((g) =>
                     g.id === folderId
                         ? {
                               ...g,
@@ -229,10 +244,10 @@ export function useSubjects(uidOverride) {
                 return persistGroups(nextGroups);
             }
 
-            const destFolder = groups.find((g) => g.id === destinationId);
+            const destFolder = current.find((g) => g.id === destinationId);
             if (!destFolder) return { ok: false, error: 'Destination folder not found.' };
 
-            const nextGroups = groups.map((g) => {
+            const nextGroups = current.map((g) => {
                 if (g.id === folderId) {
                     return {
                         ...g,
@@ -250,12 +265,13 @@ export function useSubjects(uidOverride) {
 
             return persistGroups(nextGroups);
         },
-        [allSubjects, groups, persistGroups]
+        [persistGroups]
     );
 
     const deleteSubject = useCallback(
         async (folderId, subjectId) => {
-            const nextGroups = groups.map((g) =>
+            const current = groupsRef.current;
+            const nextGroups = current.map((g) =>
                 g.id === folderId
                     ? {
                           ...g,
@@ -265,7 +281,7 @@ export function useSubjects(uidOverride) {
             );
             return persistGroups(nextGroups);
         },
-        [groups, persistGroups]
+        [persistGroups]
     );
 
     return {

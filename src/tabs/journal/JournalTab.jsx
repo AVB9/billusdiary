@@ -202,7 +202,10 @@ export default function JournalTab({ uid = null, isActive = true }) {
 
     useEffect(() => {
         if (needsBackGuard && !hasHistoryGuardRef.current) {
-            window.history.pushState({ billuJournalGuard: true }, '');
+            window.history.pushState(
+                { ...(window.history.state || {}), billuJournalGuard: true },
+                ''
+            );
             hasHistoryGuardRef.current = true;
         }
     }, [needsBackGuard]);
@@ -211,13 +214,19 @@ export default function JournalTab({ uid = null, isActive = true }) {
         if (!isActive) return undefined;
 
         const handlePopState = () => {
+            // Ignore popstate events caused by a child modal/picker closing back to our guard
+            if (window.history.state?.billuJournalGuard) return;
+            if (!hasHistoryGuardRef.current) return;
             hasHistoryGuardRef.current = false;
 
             if (isFocused || document.activeElement === textareaRef.current) {
                 textareaRef.current?.blur?.();
                 setIsFocused(false);
                 if (isNotToday) {
-                    window.history.pushState({ billuJournalGuard: true }, '');
+                    window.history.pushState(
+                        { ...(window.history.state || {}), billuJournalGuard: true },
+                        ''
+                    );
                     hasHistoryGuardRef.current = true;
                 }
                 return;

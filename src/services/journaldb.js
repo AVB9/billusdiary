@@ -60,9 +60,17 @@ export function normalizeJournalPills(raw, allowEmpty = false) {
     return cleaned;
 }
 
-export function readLocalJournalEntry(dateKey) {
+export function getLocalJournalKey(dateKey, uid = null) {
+    return `${LOCAL_JOURNAL_PREFIX}${uid || 'guest'}_${dateKey}`;
+}
+
+export function getLocalJournalPillsKey(uid = null) {
+    return `${LOCAL_JOURNAL_PILLS_KEY}_${uid || 'guest'}`;
+}
+
+export function readLocalJournalEntry(dateKey, uid = null) {
     try {
-        const raw = localStorage.getItem(`${LOCAL_JOURNAL_PREFIX}${dateKey}`);
+        const raw = localStorage.getItem(getLocalJournalKey(dateKey, uid));
         if (!raw) return { ...DEFAULT_JOURNAL_ENTRY };
         return normalizeJournalEntry(JSON.parse(raw));
     } catch {
@@ -70,22 +78,23 @@ export function readLocalJournalEntry(dateKey) {
     }
 }
 
-export function writeLocalJournalEntry(dateKey, entry) {
+export function writeLocalJournalEntry(dateKey, entry, uid = null) {
     try {
         const normalized = normalizeJournalEntry(entry);
+        const key = getLocalJournalKey(dateKey, uid);
         if (!normalized.content.trim() && normalized.moods.length === 0) {
-            localStorage.removeItem(`${LOCAL_JOURNAL_PREFIX}${dateKey}`);
+            localStorage.removeItem(key);
             return;
         }
-        localStorage.setItem(`${LOCAL_JOURNAL_PREFIX}${dateKey}`, JSON.stringify(normalized));
+        localStorage.setItem(key, JSON.stringify(normalized));
     } catch {
         // ignore storage quota errors
     }
 }
 
-export function readLocalJournalPills() {
+export function readLocalJournalPills(uid = null) {
     try {
-        const raw = localStorage.getItem(LOCAL_JOURNAL_PILLS_KEY);
+        const raw = localStorage.getItem(getLocalJournalPillsKey(uid));
         if (!raw) return [...DEFAULT_JOURNAL_PILLS];
         return normalizeJournalPills(JSON.parse(raw), true);
     } catch {
@@ -93,10 +102,10 @@ export function readLocalJournalPills() {
     }
 }
 
-export function writeLocalJournalPills(pills) {
+export function writeLocalJournalPills(pills, uid = null) {
     try {
         localStorage.setItem(
-            LOCAL_JOURNAL_PILLS_KEY,
+            getLocalJournalPillsKey(uid),
             JSON.stringify(normalizeJournalPills(pills, true))
         );
     } catch {
@@ -111,7 +120,7 @@ export function subscribeToJournalEntry(uid, dateKey, onData, onError) {
     }
 
     if (!uid) {
-        onData?.(readLocalJournalEntry(dateKey));
+        onData?.(readLocalJournalEntry(dateKey, null));
         return () => {};
     }
 
@@ -123,7 +132,7 @@ export function subscribeToJournalEntry(uid, dateKey, onData, onError) {
                 ? normalizeJournalEntry(snap.data())
                 : { ...DEFAULT_JOURNAL_ENTRY };
 
-            writeLocalJournalEntry(dateKey, remote);
+            writeLocalJournalEntry(dateKey, remote, uid);
             onData?.(remote);
         },
         (error) => {
@@ -143,7 +152,7 @@ export async function saveJournalEntry(uid, dateKey, entry) {
     });
     const isEmpty = !normalized.content.trim() && normalized.moods.length === 0;
 
-    writeLocalJournalEntry(dateKey, normalized);
+    writeLocalJournalEntry(dateKey, normalized, uid);
 
     if (!uid) {
         return normalized;
@@ -171,7 +180,7 @@ export async function saveJournalEntry(uid, dateKey, entry) {
 
 export function subscribeToJournalPills(uid, onData, onError) {
     if (!uid) {
-        onData?.(readLocalJournalPills());
+        onData?.(readLocalJournalPills(null));
         return () => {};
     }
 
@@ -184,7 +193,7 @@ export function subscribeToJournalPills(uid, onData, onError) {
                 return;
             }
             const next = normalizeJournalPills(snap.data()?.pills, true);
-            writeLocalJournalPills(next);
+            writeLocalJournalPills(next, uid);
             onData?.(next);
         },
         (error) => {
@@ -196,7 +205,7 @@ export function subscribeToJournalPills(uid, onData, onError) {
 
 export async function saveJournalPills(uid, pills) {
     const normalized = normalizeJournalPills(pills, true);
-    writeLocalJournalPills(normalized);
+    writeLocalJournalPills(normalized, uid);
 
     if (!uid) return normalized;
 

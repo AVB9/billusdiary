@@ -25,12 +25,16 @@ export default function AccountControlSheet({
 
     const currentUser = auth.currentUser;
 
+    const isAppLocalKey = (k) =>
+        Boolean(k) &&
+        (k.startsWith('billu_') || k.startsWith('wordle_save_v1_') || k === 'userDisplayName');
+
     const handleDownloadData = () => {
         try {
             const localDump = {};
             for (let i = 0; i < localStorage.length; i += 1) {
                 const k = localStorage.key(i);
-                if (k && k.startsWith('billu_')) {
+                if (isAppLocalKey(k)) {
                     try {
                         localDump[k] = JSON.parse(localStorage.getItem(k));
                     } catch {
@@ -41,6 +45,7 @@ export default function AccountControlSheet({
             const payload = {
                 exportedAt: new Date().toISOString(),
                 app: "Billu's Diary",
+                scope: 'local_device_storage',
                 account: {
                     displayName: displayName || 'Feral Billu',
                     email: currentUser?.email || null,
@@ -58,7 +63,7 @@ export default function AccountControlSheet({
             a.download = `billus-diary-backup-${getTodayKey()}.json`;
             a.click();
             URL.revokeObjectURL(url);
-            showToast('Backup downloaded', 'success');
+            showToast('Local device backup downloaded', 'success');
         } catch {
             showToast('Failed to export data', 'error');
         }
@@ -82,11 +87,16 @@ export default function AccountControlSheet({
         const keys = [];
         for (let i = 0; i < localStorage.length; i += 1) {
             const k = localStorage.key(i);
-            if (k && k.startsWith('billu_')) keys.push(k);
+            if (isAppLocalKey(k)) keys.push(k);
         }
         keys.forEach((k) => localStorage.removeItem(k));
         setConfirmWipe(false);
-        showToast('All local app data wiped', 'info');
+        showToast(
+            isGuest
+                ? 'All local device data wiped'
+                : 'Local device data wiped (cloud data unchanged)',
+            'info'
+        );
         onClose();
     };
 

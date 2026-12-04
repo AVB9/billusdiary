@@ -1,5 +1,5 @@
 // src/hooks/useTodos.js
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     getNextStatus,
     getTomorrowDateKey,
@@ -29,6 +29,8 @@ export function useTodos(uid, dateKey) {
         error: null,
     });
     const [optimisticState, setOptimisticState] = useState(null);
+    const mutationSeqRef = useRef(0);
+    const tasksRef = useRef([]);
 
     useEffect(() => {
         if (!dateKey) return undefined;
@@ -57,15 +59,24 @@ export function useTodos(uid, dateKey) {
         return storeState.key === activeKey ? storeState.tasks : [];
     }, [activeKey, optimisticState, storeState]);
 
+    useEffect(() => {
+        tasksRef.current = tasks;
+    }, [tasks]);
+
     const commitTasks = useCallback(
         async (nextTasks, previousTasks) => {
+            const seq = ++mutationSeqRef.current;
             const normalized = normalizeTasks(nextTasks);
+            tasksRef.current = normalized;
             setOptimisticState({ key: activeKey, tasks: normalized });
             try {
                 await saveTodosForDate(uid, dateKey, normalized);
                 return { ok: true, tasks: normalized };
             } catch (err) {
-                setOptimisticState({ key: activeKey, tasks: previousTasks });
+                if (mutationSeqRef.current === seq) {
+                    tasksRef.current = previousTasks;
+                    setOptimisticState({ key: activeKey, tasks: previousTasks });
+                }
                 return { ok: false, error: err?.message || 'Failed to save tasks.' };
             }
         },
@@ -85,15 +96,17 @@ export function useTodos(uid, dateKey) {
                 createdAt: new Date().toISOString(),
             });
 
-            const res = await commitTasks([...tasks, newTask], tasks);
+            const current = tasksRef.current;
+            const res = await commitTasks([...current, newTask], current);
             return res.ok ? { ok: true, task: newTask } : res;
         },
-        [tasks, commitTasks]
+        [commitTasks]
     );
 
     const updateTask = useCallback(
         async (taskId, patch = {}) => {
-            const target = tasks.find((t) => t.id === taskId);
+            const current = tasksRef.current;
+            const target = current.find((t) => t.id === taskId);
             if (!target) return { ok: false, error: 'Task not found.' };
 
             const nextText =
@@ -116,7 +129,7 @@ export function useTodos(uid, dateKey) {
             const nextSubjectId =
                 patch.subjectId !== undefined ? patch.subjectId || null : target.subjectId;
 
-            const nextTasks = tasks.map((t) =>
+            const nextTasks = current.map((t) =>
                 t.id === taskId
                     ? {
                           ...t,
@@ -127,14 +140,15 @@ export function useTodos(uid, dateKey) {
                     : t
             );
 
-            return commitTasks(nextTasks, tasks);
+            return commitTasks(nextTasks, current);
         },
-        [tasks, dateKey, commitTasks]
+        [dateKey, commitTasks]
     );
 
     const cycleTaskStatus = useCallback(
         async (taskId) => {
-            const target = tasks.find((t) => t.id === taskId);
+            const current = tasksRef.current;
+            const target = current.find((t) => t.id === taskId);
             if (!target) return { ok: false, error: 'Task not found.' };
 
             const nextStatus = getNextStatus(target.status);
@@ -146,12 +160,12 @@ export function useTodos(uid, dateKey) {
                 };
             }
 
-            const nextTasks = tasks.map((t) =>
+            const nextTasks = current.map((t) =>
                 t.id === taskId ? { ...t, status: nextStatus } : t
             );
-            return commitTasks(nextTasks, tasks);
+            return commitTasks(nextTasks, current);
         },
-        [tasks, dateKey, commitTasks]
+        [dateKey, commitTasks]
     );
 
     const setTaskStatus = useCallback(
@@ -168,37 +182,41 @@ export function useTodos(uid, dateKey) {
                 };
             }
 
-            const baseList = Array.isArray(nextOrderedTasks) ? nextOrderedTasks : tasks;
+            const current = tasksRef.current;
+            const baseList = Array.isArray(nextOrderedTasks) ? nextOrderedTasks : current;
             const nextTasks = baseList.map((t) =>
                 t.id === taskId ? { ...t, status: nextStatus } : t
             );
-            return commitTasks(nextTasks, tasks);
+            return commitTasks(nextTasks, current);
         },
-        [tasks, dateKey, commitTasks]
+        [dateKey, commitTasks]
     );
 
     const deleteTask = useCallback(
         async (taskId) => {
-            const nextTasks = tasks.filter((t) => t.id !== taskId);
-            return commitTasks(nextTasks, tasks);
+            const current = tasksRef.current;
+            const nextTasks = current.filter((t) => t.id !== taskId);
+            return commitTasks(nextTasks, current);
         },
-        [tasks, commitTasks]
+        [commitTasks]
     );
 
     const reorderTasks = useCallback(
         async (nextTasks) => {
-            return commitTasks(nextTasks, tasks);
+            return commitTasks(nextTasks, tasksRef.current);
         },
-        [tasks, commitTasks]
+        [commitTasks]
     );
 
     const shiftTaskToTomorrow = useCallback(
         async (task) => {
             if (!task) return { ok: false, error: 'Task is required.' };
-            const previousTasks = tasks;
-            const nextSourceTasks = tasks.filter((t) => t.id !== task.id);
+            const seq = ++mutationSeqRef.current;
+            const previousTasks = tasksRef.current;
+            const nextSourceTasks = previousTasks.filter((t) => t.id !== task.id);
             const tomorrowKey = getTomorrowDateKey(dateKey);
 
+            tasksRef.current = nextSourceTasks;
             setOptimisticState({ key: activeKey, tasks: nextSourceTasks });
             try {
                 await shiftTaskBetweenDates(
@@ -210,14 +228,17 @@ export function useTodos(uid, dateKey) {
                 );
                 return { ok: true, targetDateKey: tomorrowKey };
             } catch (err) {
-                setOptimisticState({ key: activeKey, tasks: previousTasks });
+                if (mutationSeqRef.current === seq) {
+                    tasksRef.current = previousTasks;
+                    setOptimisticState({ key: activeKey, tasks: previousTasks });
+                }
                 return {
                     ok: false,
                     error: err?.message || 'Failed to shift task to tomorrow.',
                 };
             }
         },
-        [tasks, dateKey, activeKey, uid]
+        [dateKey, activeKey, uid]
     );
 
     return {

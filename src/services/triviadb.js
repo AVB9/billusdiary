@@ -32,20 +32,21 @@ export function normalizeTriviaCode(raw = '') {
         .slice(0, 6);
 }
 
-export function getSavedLiveRoomCode() {
+export function getSavedLiveRoomCode(uid = null) {
     if (typeof window === 'undefined') return null;
     try {
-        return localStorage.getItem(LOCAL_ROOM_KEY) || null;
+        return localStorage.getItem(`${LOCAL_ROOM_KEY}_${uid || 'guest'}`) || null;
     } catch {
         return null;
     }
 }
 
-export function setSavedLiveRoomCode(code) {
+export function setSavedLiveRoomCode(code, uid = null) {
     if (typeof window === 'undefined') return;
+    const key = `${LOCAL_ROOM_KEY}_${uid || 'guest'}`;
     try {
-        if (code) localStorage.setItem(LOCAL_ROOM_KEY, code);
-        else localStorage.removeItem(LOCAL_ROOM_KEY);
+        if (code) localStorage.setItem(key, code);
+        else localStorage.removeItem(key);
     } catch {
         // ignore storage errors
     }
@@ -79,7 +80,7 @@ export async function createTriviaRoom(uid, displayName, categoryId = 'any') {
         updatedAt: serverTimestamp(),
     });
 
-    setSavedLiveRoomCode(code);
+    setSavedLiveRoomCode(code, uid);
     return code;
 }
 
@@ -109,12 +110,12 @@ export async function joinTriviaRoom(uid, displayName, rawCode) {
         updatedAt: serverTimestamp(),
     });
 
-    setSavedLiveRoomCode(code);
+    setSavedLiveRoomCode(code, uid);
     return code;
 }
 
 export async function leaveTriviaRoom(uid, code) {
-    setSavedLiveRoomCode(null);
+    setSavedLiveRoomCode(null, uid);
     if (!uid || !code) return;
     const roomRef = doc(db, 'trivia_rooms', code);
     try {
@@ -123,8 +124,12 @@ export async function leaveTriviaRoom(uid, code) {
             if (!snap.exists()) return;
             const data = snap.data();
             const remaining = (data.memberUids || []).filter((id) => id !== uid);
+            if (remaining.length === 0) {
+                tx.delete(roomRef);
+                return;
+            }
             const nextHost =
-                data.hostUid === uid ? (remaining[0] || data.hostUid) : data.hostUid;
+                data.hostUid === uid ? remaining[0] : data.hostUid;
             tx.update(roomRef, {
                 memberUids: arrayRemove(uid),
                 [`players.${uid}`]: deleteField(),

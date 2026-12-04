@@ -283,10 +283,7 @@ export default function SettingsTab({ uid, isActive = true }) {
     };
 
     const handlePreferenceToggle = async (key, nextValue) => {
-        const result = await updatePreferences({
-            ...profile.preferences,
-            [key]: nextValue,
-        });
+        const result = await updatePreferences({ [key]: nextValue });
         if (!result.ok) {
             showToast(result.error, 'error');
         }

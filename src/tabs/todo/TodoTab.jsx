@@ -147,7 +147,10 @@ export default function TodoTab({ uid = null, isActive = true }) {
 
     useEffect(() => {
         if (needsBackGuard && !hasHistoryGuardRef.current) {
-            window.history.pushState({ billuTodoGuard: true }, '');
+            window.history.pushState(
+                { ...(window.history.state || {}), billuTodoGuard: true },
+                ''
+            );
             hasHistoryGuardRef.current = true;
         }
     }, [needsBackGuard]);
@@ -156,6 +159,9 @@ export default function TodoTab({ uid = null, isActive = true }) {
         if (!isActive) return undefined;
 
         const handlePopState = () => {
+            // Ignore popstate events caused by a child modal/picker closing back to our guard
+            if (window.history.state?.billuTodoGuard) return;
+            if (!hasHistoryGuardRef.current) return;
             hasHistoryGuardRef.current = false;
 
             // Priority 1: Exit inline task editing
@@ -165,7 +171,10 @@ export default function TodoTab({ uid = null, isActive = true }) {
 
                 // If still on a non-Today date, re-arm one guard so next Back returns to Today
                 if (isNotToday) {
-                    window.history.pushState({ billuTodoGuard: true }, '');
+                    window.history.pushState(
+                        { ...(window.history.state || {}), billuTodoGuard: true },
+                        ''
+                    );
                     hasHistoryGuardRef.current = true;
                 }
                 return;
@@ -177,7 +186,10 @@ export default function TodoTab({ uid = null, isActive = true }) {
                 setIsTrayOpen(false);
 
                 if (isNotToday) {
-                    window.history.pushState({ billuTodoGuard: true }, '');
+                    window.history.pushState(
+                        { ...(window.history.state || {}), billuTodoGuard: true },
+                        ''
+                    );
                     hasHistoryGuardRef.current = true;
                 }
                 return;

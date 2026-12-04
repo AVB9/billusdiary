@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { saveWordleGameState } from './wordledb';
 import { TARGET_WORDS } from './elements/wordlist';
 
@@ -52,8 +52,11 @@ export const getDefinitionForDateStr = (dateStr) => {
     return dict[index].definition;
 };
 
-export const getSaveDataForDate = (dateStr) => {
-    const key = `wordle_save_v1_${dateStr}`;
+export const getWordleStoragePrefix = (uid = null) => `wordle_save_v1_${uid || 'guest'}_`;
+
+export const getSaveDataForDate = (dateStr, uid = null) => {
+    if (!dateStr) return null;
+    const key = `${getWordleStoragePrefix(uid)}${dateStr}`;
     const saved = localStorage.getItem(key);
     if (saved) {
         try { 
@@ -65,22 +68,23 @@ export const getSaveDataForDate = (dateStr) => {
     return null;
 };
 
-export const checkIfPlayed = (dateStr) => {
-    const data = getSaveDataForDate(dateStr);
+export const checkIfPlayed = (dateStr, uid = null) => {
+    const data = getSaveDataForDate(dateStr, uid);
     if (!data) return false;
-    return data.gameStatus === 'won' || data.gameStatus === 'lost';
+    return data.gameStatus === 'won' || data.gameStatus === 'lost' || Boolean(data.isRevealed);
 };
 
-export const getGlobalWordleStats = () => {
+export const getGlobalWordleStats = (uid = null) => {
     let played = 0, won = 0, maxStreak = 0, currentStreak = 0;
     let previousDate = null;
     const playedDates = [];
     const distribution = Array(GAME_CONFIG.MAX_GUESSES).fill(0); 
+    const prefix = getWordleStoragePrefix(uid);
 
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && key.startsWith('wordle_save_v1_')) {
-            const puzzleDate = key.replace('wordle_save_v1_', '');
+        if (key && key.startsWith(prefix)) {
+            const puzzleDate = key.slice(prefix.length);
             
             try {
                 const data = JSON.parse(localStorage.getItem(key));
@@ -132,27 +136,36 @@ export const getGlobalWordleStats = () => {
     return { played, winPercent, maxStreak, distribution };
 };
 
-export default function useWordleEngine(isActive, dateStr) {
-    const storageKey = dateStr ? `wordle_save_v1_${dateStr}` : null;
+export default function useWordleEngine(isActive, dateStr, uid = null) {
+    const scopeKey = `${uid || 'guest'}::${dateStr || ''}`;
+    const storageKey = dateStr ? `${getWordleStoragePrefix(uid)}${dateStr}` : null;
     
-    const [guesses, setGuesses] = useState(() => getSaveDataForDate(dateStr)?.guesses || []);
-    const [gameStatus, setGameStatus] = useState(() => getSaveDataForDate(dateStr)?.gameStatus || "playing");
-    const [isRevealed, setIsRevealed] = useState(() => getSaveDataForDate(dateStr)?.isRevealed || false);
-    const [playedOn, setPlayedOn] = useState(() => getSaveDataForDate(dateStr)?.playedOn || null);
+    const [guesses, setGuesses] = useState(() => getSaveDataForDate(dateStr, uid)?.guesses || []);
+    const [gameStatus, setGameStatus] = useState(() => getSaveDataForDate(dateStr, uid)?.gameStatus || "playing");
+    const [isRevealed, setIsRevealed] = useState(() => getSaveDataForDate(dateStr, uid)?.isRevealed || false);
+    const [playedOn, setPlayedOn] = useState(() => getSaveDataForDate(dateStr, uid)?.playedOn || null);
     const [currentGuess, setCurrentGuess] = useState("");
     const [toastMessage, setToastMessage] = useState(null); 
     const [shakeTrigger, setShakeTrigger] = useState(0);
     const [isValidating, setIsValidating] = useState(false);
-    const [activeDate, setActiveDate] = useState(dateStr);
+    const [activeScope, setActiveScope] = useState(scopeKey);
+    const activeScopeRef = useRef(scopeKey);
+    const validateReqRef = useRef(0);
+
+    useEffect(() => {
+        activeScopeRef.current = scopeKey;
+        validateReqRef.current += 1;
+    }, [scopeKey]);
     
-    if (dateStr !== activeDate) {
-        const newState = getSaveDataForDate(dateStr) || { guesses: [], gameStatus: 'playing', isRevealed: false, playedOn: null };
+    if (scopeKey !== activeScope) {
+        const newState = getSaveDataForDate(dateStr, uid) || { guesses: [], gameStatus: 'playing', isRevealed: false, playedOn: null };
         setGuesses(newState.guesses); 
         setGameStatus(newState.gameStatus);
         setIsRevealed(newState.isRevealed); 
         setPlayedOn(newState.playedOn);
         setCurrentGuess(""); 
-        setActiveDate(dateStr);
+        setIsValidating(false);
+        setActiveScope(scopeKey);
     }
 
     const TARGET_WORD = getWordForDateStr(dateStr);
@@ -209,9 +222,15 @@ export default function useWordleEngine(isActive, dateStr) {
         }
         else if (key === 'ENTER') {
             if (currentGuess.length === GAME_CONFIG.WORD_LENGTH) {
-                
+                const reqId = ++validateReqRef.current;
+                const reqScope = scopeKey;
+                const submittedGuess = currentGuess;
+
                 setIsValidating(true); 
-                const isValid = await checkWordValidity(currentGuess);
+                const isValid = await checkWordValidity(submittedGuess);
+                if (reqId !== validateReqRef.current || activeScopeRef.current !== reqScope) {
+                    return;
+                }
                 setIsValidating(false); 
 
                 if (!isValid) { 
@@ -220,11 +239,11 @@ export default function useWordleEngine(isActive, dateStr) {
                     return; 
                 }
                 
-                const newGuesses = [...guesses, currentGuess];
+                const newGuesses = [...guesses, submittedGuess];
                 setGuesses(newGuesses); 
                 setCurrentGuess(""); 
                 
-                if (currentGuess === TARGET_WORD) { 
+                if (submittedGuess === TARGET_WORD) { 
                     setGameStatus("won"); 
                     stampFinishedDate(); 
                 } else if (newGuesses.length >= GAME_CONFIG.MAX_GUESSES) { 

@@ -119,7 +119,7 @@ export default function TriviaWidget() {
     const [soloFeedback, setSoloFeedback] = useState(null);
 
     // Live multiplayer room state
-    const [roomCode, setRoomCode] = useState(() => getSavedLiveRoomCode());
+    const [roomCode, setRoomCode] = useState(() => getSavedLiveRoomCode(uid));
     const [liveRoom, setLiveRoom] = useState(null);
     const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
     const [roomModalTab, setRoomModalTab] = useState('create'); // create | join
@@ -155,6 +155,15 @@ export default function TriviaWidget() {
 
     const lastLiveIndexRef = useRef(-1);
     const soloReqIdRef = useRef(0);
+    const [syncedUid, setSyncedUid] = useState(uid);
+    const [localDeadlineState, setLocalDeadlineState] = useState({ key: null, deadlineMs: null });
+
+    if (syncedUid !== uid) {
+        setSyncedUid(uid);
+        setRoomCode(getSavedLiveRoomCode(uid));
+        setLiveRoom(null);
+        setLocalDeadlineState({ key: null, deadlineMs: null });
+    }
 
     // Live room real-time subscription (gated on authenticated uid + clears stale/unauthorized codes on error)
     useEffect(() => {
@@ -163,9 +172,10 @@ export default function TriviaWidget() {
             roomCode,
             (roomData) => {
                 if (!roomData) {
-                    setSavedLiveRoomCode(null);
+                    setSavedLiveRoomCode(null, uid);
                     setRoomCode(null);
                     setLiveRoom(null);
+                    setLocalDeadlineState({ key: null, deadlineMs: null });
                     lastLiveIndexRef.current = -1;
                     return;
                 }
@@ -176,12 +186,23 @@ export default function TriviaWidget() {
                     lastLiveIndexRef.current = roomData.currentIndex;
                     setAnswerInput('');
                 }
+                if (roomData.status === 'playing' && roomData.round?.deadlineMs) {
+                    const triggerKey = `${roomCode}:${roomData.currentIndex}:${roomData.round.deadlineMs}`;
+                    setLocalDeadlineState((prev) =>
+                        prev.key === triggerKey
+                            ? prev
+                            : { key: triggerKey, deadlineMs: Date.now() + LIVE_ROUND_TIMER_MS }
+                    );
+                } else {
+                    setLocalDeadlineState({ key: null, deadlineMs: null });
+                }
                 setLiveRoom(roomData);
             },
             () => {
-                setSavedLiveRoomCode(null);
+                setSavedLiveRoomCode(null, uid);
                 setRoomCode(null);
                 setLiveRoom(null);
+                setLocalDeadlineState({ key: null, deadlineMs: null });
                 lastLiveIndexRef.current = -1;
             }
         );
@@ -211,11 +232,21 @@ export default function TriviaWidget() {
             ? liveRoom.questions?.[liveRoom.currentIndex] || null
             : null;
     const liveMemberCount = Math.max(1, liveRoom?.memberUids?.length || livePlayers.length || 1);
-    const liveSubmittedCount = liveRound?.submissions
-        ? Object.keys(liveRound.submissions).length
-        : 0;
+    const liveSubmittedCount = (() => {
+        if (!liveRound?.submissions) return 0;
+        const activeMembers = new Set(liveRoom?.memberUids || []);
+        if (activeMembers.size === 0) return Object.keys(liveRound.submissions).length;
+        return Object.keys(liveRound.submissions).filter((id) => activeMembers.has(id)).length;
+    })();
     const allLiveSubmitted =
         isLiveMode && liveRoom.status === 'playing' && liveSubmittedCount >= liveMemberCount;
+
+    const deadlineTriggerKey =
+        isLiveMode && liveRoom.status === 'playing' && liveRound?.deadlineMs
+            ? `${roomCode}:${liveRoom.currentIndex}:${liveRound.deadlineMs}`
+            : null;
+    const effectiveDeadlineMs =
+        localDeadlineState.key === deadlineTriggerKey ? localDeadlineState.deadlineMs : null;
 
     // Preserve focus whenever live question advances so mobile keyboard stays up
     const currentLiveIndex = liveRoom?.currentIndex ?? -1;
@@ -225,16 +256,16 @@ export default function TriviaWidget() {
         }
     }, [isLiveMode, liveRoom?.status, currentLiveIndex]);
 
-    // Auto-advance live round when everyone has submitted OR when the 8-second circular timer expires
+    // Auto-advance live round when everyone has submitted OR when the local 8-second timer expires
     useEffect(() => {
         if (liveAdvanceTimerRef.current) clearTimeout(liveAdvanceTimerRef.current);
-        if (!isLiveMode || liveRoom.status !== 'playing' || !liveRound?.deadlineMs) {
+        if (!isLiveMode || liveRoom.status !== 'playing' || !effectiveDeadlineMs) {
             return undefined;
         }
         const expectedIdx = liveRoom.currentIndex;
         const delayMs = allLiveSubmitted
             ? 1100
-            : Math.max(0, liveRound.deadlineMs - Date.now()) + 250;
+            : Math.max(0, effectiveDeadlineMs - Date.now()) + 250;
 
         liveAdvanceTimerRef.current = setTimeout(() => {
             advanceLiveRound(roomCode, expectedIdx).catch(() => {});
@@ -243,7 +274,7 @@ export default function TriviaWidget() {
         return () => {
             if (liveAdvanceTimerRef.current) clearTimeout(liveAdvanceTimerRef.current);
         };
-    }, [isLiveMode, liveRoom?.status, liveRoom?.currentIndex, liveRound?.deadlineMs, allLiveSubmitted, roomCode]);
+    }, [isLiveMode, liveRoom?.status, liveRoom?.currentIndex, effectiveDeadlineMs, allLiveSubmitted, roomCode]);
 
     // =========================================================================
     // SOLO ACTIONS
@@ -716,9 +747,9 @@ export default function TriviaWidget() {
                             </Typography>
 
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85, flexShrink: 0 }}>
-                                {isPlayingLive && liveRound?.deadlineMs && !allLiveSubmitted && (
+                                {isPlayingLive && effectiveDeadlineMs && !allLiveSubmitted && (
                                     <CircularFillTimer
-                                        deadlineMs={liveRound.deadlineMs}
+                                        deadlineMs={effectiveDeadlineMs}
                                         totalMs={LIVE_ROUND_TIMER_MS}
                                     />
                                 )}

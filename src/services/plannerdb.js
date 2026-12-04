@@ -93,7 +93,7 @@ export async function savePlannerData(uid, data) {
             completed: normalized.completed,
             updatedAt: serverTimestamp(),
         },
-        { merge: true }
+        { mergeFields: ['targets', 'completed', 'updatedAt'] }
     );
 
     return normalized;

@@ -32,22 +32,23 @@ export function normalizeSquadCode(raw = '') {
         .slice(0, 6);
 }
 
-export function getSavedSquadCode(widgetType) {
+export function getSavedSquadCode(widgetType, uid = null) {
     if (typeof window === 'undefined' || !widgetType) return null;
     try {
-        return localStorage.getItem(`${LOCAL_SQUAD_PREFIX}${widgetType}`) || null;
+        return localStorage.getItem(`${LOCAL_SQUAD_PREFIX}${uid || 'guest'}_${widgetType}`) || null;
     } catch {
         return null;
     }
 }
 
-export function setSavedSquadCode(widgetType, code) {
+export function setSavedSquadCode(widgetType, code, uid = null) {
     if (typeof window === 'undefined' || !widgetType) return;
+    const key = `${LOCAL_SQUAD_PREFIX}${uid || 'guest'}_${widgetType}`;
     try {
         if (code) {
-            localStorage.setItem(`${LOCAL_SQUAD_PREFIX}${widgetType}`, code);
+            localStorage.setItem(key, code);
         } else {
-            localStorage.removeItem(`${LOCAL_SQUAD_PREFIX}${widgetType}`);
+            localStorage.removeItem(key);
         }
     } catch {
         // ignore storage errors
@@ -76,7 +77,7 @@ export async function createSquad(uid, displayName, { name, widgetType }) {
     };
 
     await setDoc(roomRef, payload);
-    setSavedSquadCode(widgetType, code);
+    setSavedSquadCode(widgetType, code, uid);
     return { code, name: cleanName, widgetType };
 }
 
@@ -104,13 +105,13 @@ export async function joinSquad(uid, displayName, rawCode, widgetType) {
         updatedAt: serverTimestamp(),
     });
 
-    setSavedSquadCode(widgetType, code);
+    setSavedSquadCode(widgetType, code, uid);
     return { code, name: room.name, widgetType };
 }
 
 export async function leaveSquad(uid, code, widgetType) {
     if (!code) return;
-    setSavedSquadCode(widgetType, null);
+    setSavedSquadCode(widgetType, null, uid);
     if (!uid) return;
 
     const roomRef = doc(db, 'rooms', code);

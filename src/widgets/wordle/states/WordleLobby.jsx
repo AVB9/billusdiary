@@ -1,20 +1,22 @@
 // src/widgets/wordle/states/WordleLobby.jsx
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
 import DatePicker from '@ui/DatePicker';
 import { PillButton } from '@ui/Button';
-import { checkIfPlayed } from '../usewordleengine';
+import { UserDataContext } from '@/hooks/userDataContext';
+import { checkIfPlayed, GAME_CONFIG } from '../usewordleengine';
 
 const formatLocal = (d) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export default function WordleLobby({ onStartSolo, onAdmire, onJoinRoom }) {
+    const { uid } = useContext(UserDataContext);
     const [selectedDate, setSelectedDate] = useState(new Date());
 
     const dateStr = formatLocal(selectedDate);
-    const isCompleted = checkIfPlayed(dateStr);
+    const isCompleted = checkIfPlayed(dateStr, uid);
 
     return (
         <Box
@@ -52,7 +54,7 @@ export default function WordleLobby({ onStartSolo, onAdmire, onJoinRoom }) {
                         mt: 0.75,
                     }}
                 >
-                    Daily 5-letter puzzle
+                    Daily {GAME_CONFIG.WORD_LENGTH}-letter puzzle
                 </Typography>
             </Box>
 

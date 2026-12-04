@@ -19,7 +19,7 @@ import HintOverlay from './overlays/HintOverlay';
 import AnswerOverlay from './overlays/AnswerOverlay';
 
 // Engine
-import useWordleEngine, { getLocalYYYYMMDD } from './usewordleengine';
+import useWordleEngine, { GAME_CONFIG, getLocalYYYYMMDD } from './usewordleengine';
 
 export default function WordleWidget() {
     const { uid, profile } = useContext(UserDataContext);
@@ -30,11 +30,17 @@ export default function WordleWidget() {
     const [gameDate, setGameDate] = useState(getLocalYYYYMMDD());
     const [showKeyboard, setShowKeyboard] = useState(false);
     const [answerReason, setAnswerReason] = useState('won');
-    const [squadCode, setSquadCode] = useState(() => getSavedSquadCode('wordle'));
+    const [syncedUid, setSyncedUid] = useState(uid);
+    const [squadCode, setSquadCode] = useState(() => getSavedSquadCode('wordle', uid));
     const postedDateRef = useRef(null);
 
+    if (syncedUid !== uid) {
+        setSyncedUid(uid);
+        setSquadCode(getSavedSquadCode('wordle', uid));
+    }
+
     const isPlaying = currentState === 'board';
-    const engine = useWordleEngine(isPlaying, gameDate);
+    const engine = useWordleEngine(isPlaying, gameDate, uid);
 
     useEffect(() => {
         const telemetry = {
@@ -58,8 +64,11 @@ export default function WordleWidget() {
                 submitSquadScore(uid, displayName, squadCode, {
                     widgetType: 'wordle',
                     dateKey: gameDate,
-                    score: engine.gameStatus === 'won' ? Math.max(1, 7 - engine.guesses.length) : 0,
-                    maxScore: 6,
+                    score:
+                        engine.gameStatus === 'won'
+                            ? Math.max(1, GAME_CONFIG.MAX_GUESSES + 1 - engine.guesses.length)
+                            : 0,
+                    maxScore: GAME_CONFIG.MAX_GUESSES,
                     status: engine.isRevealed ? 'revealed' : engine.gameStatus,
                     attempts: engine.guesses.length,
                 }).catch(() => {});
@@ -242,7 +251,7 @@ export default function WordleWidget() {
                                     widgetType: 'wordle',
                                     dateKey: gameDate,
                                     score: 0,
-                                    maxScore: 6,
+                                    maxScore: GAME_CONFIG.MAX_GUESSES,
                                     status: 'revealed',
                                     attempts: engine.guesses.length,
                                 }).catch(() => {});

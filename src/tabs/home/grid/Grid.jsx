@@ -236,6 +236,7 @@ export default function Grid({
         );
 
         const onPopState = () => {
+            if (window.history.state?.billuGridGuardId === guardId) return;
             if (guardIdRef.current === guardId) {
                 guardIdRef.current = null;
                 setActiveWidgetId(null);
@@ -247,6 +248,9 @@ export default function Grid({
             window.removeEventListener('popstate', onPopState);
             if (guardIdRef.current === guardId) {
                 guardIdRef.current = null;
+                if (window.history.state?.billuGridGuardId === guardId) {
+                    window.history.back();
+                }
             }
         };
     }, [hasSelection]);

@@ -18,14 +18,14 @@ export function useJournal(uid, dateKey) {
 
     const [storeState, setStoreState] = useState(() => ({
         key: dateKey ? activeKey : null,
-        entry: dateKey ? readLocalJournalEntry(dateKey) : DEFAULT_JOURNAL_ENTRY,
+        entry: dateKey ? readLocalJournalEntry(dateKey, uid) : DEFAULT_JOURNAL_ENTRY,
         synced: !uid,
         error: null,
     }));
 
     const [pillsState, setPillsState] = useState(() => ({
         uid: uid || '__local__',
-        pills: readLocalJournalPills(),
+        pills: readLocalJournalPills(uid),
     }));
 
     // Real-time entry subscription (Firestore persistentLocalCache + live WebSocket)
@@ -42,10 +42,19 @@ export function useJournal(uid, dateKey) {
                 if (!active) return;
                 setStoreState((prev) => {
                     const localCached =
-                        prev.key === activeKey ? prev.entry : readLocalJournalEntry(dateKey);
+                        prev.key === activeKey ? prev.entry : readLocalJournalEntry(dateKey, uid);
                     const localHasContent = Boolean(
                         localCached.content.trim() || localCached.moods.length > 0
                     );
+                    // Ignore stale remote echoes from older in-flight writes
+                    if (
+                        prev.key === activeKey &&
+                        localCached.clientUpdatedAt > 0 &&
+                        remoteEntry.clientUpdatedAt > 0 &&
+                        remoteEntry.clientUpdatedAt < localCached.clientUpdatedAt
+                    ) {
+                        return prev;
+                    }
                     if (
                         uid &&
                         !pushedOfflineOnce &&
@@ -64,7 +73,7 @@ export function useJournal(uid, dateKey) {
                 if (!active) return;
                 setStoreState((prev) => ({
                     key: activeKey,
-                    entry: prev.key === activeKey ? prev.entry : readLocalJournalEntry(dateKey),
+                    entry: prev.key === activeKey ? prev.entry : readLocalJournalEntry(dateKey, uid),
                     synced: true,
                     error: err?.message || 'Failed to sync journal',
                 }));
@@ -97,7 +106,7 @@ export function useJournal(uid, dateKey) {
         storeState.key === activeKey
             ? storeState.entry
             : dateKey
-              ? readLocalJournalEntry(dateKey)
+              ? readLocalJournalEntry(dateKey, uid)
               : DEFAULT_JOURNAL_ENTRY;
     const loading = Boolean(uid) && Boolean(dateKey) && storeState.key !== activeKey && !storeState.synced;
     const pills =
